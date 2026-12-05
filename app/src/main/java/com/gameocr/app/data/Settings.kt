@@ -38,7 +38,7 @@ data class Settings(
     val anthropicApiKey: String = "",
     val anthropicModel: String = DEFAULT_ANTHROPIC_MODEL,
     /** BCP-47 源语言代码（如 "auto"/"ja"/"zh-CN"）。从全部 [Languages.ALL] 中选取。 */
-    val sourceLang: String = Languages.AUTO.code,
+    val sourceLang: String = "en",
     val targetLang: String = "zh-CN",
     val promptTemplate: String = DEFAULT_PROMPT,
     val openAiRequestOptions: OpenAiRequestOptions = OpenAiRequestOptions(),
@@ -198,7 +198,7 @@ data class Settings(
     val orientationModelMirrorUrl: String = "",
     val a11yVolumeTrigger: Boolean = false,
     val translatorEngine: TranslatorEngine = TranslatorEngine.OPENAI,
-    val openAiProvider: OpenAiProvider = OpenAiProvider.CUSTOM,
+    val openAiProvider: OpenAiProvider = OpenAiProvider.BILIBILI,
     val translationGlossaryEnabled: Boolean = true,
     /** Master gate for source-preservation matching; individual entry states remain untouched. */
     val sourcePreservationEnabled: Boolean = true,
@@ -307,9 +307,9 @@ data class Settings(
      * 阈值由 [mergeStrength] 选择：保守 / 标准 / 激进。悬浮窗口还可选择“全部”，
      * 将当前画面的最终 OCR 结果组成一个翻译单元；Blocks 始终忽略该专用档位。
      */
-    val mergeAdjacentBlocks: Boolean = false,
+    val mergeAdjacentBlocks: Boolean = true,
     /** 合并相邻 box 的强度档位，仅在 [mergeAdjacentBlocks] = true 时生效。 */
-    val mergeStrength: MergeStrength = MergeStrength.STANDARD,
+    val mergeStrength: MergeStrength = MergeStrength.AGGRESSIVE,
     /**
      * 用户在 LanguagePicker 里星标过的语言代码，按收藏顺序保存。
      * 列表里在最前，源语言 / 目标语言两个选择器共享同一份。
@@ -624,7 +624,7 @@ data class TranslationPreset(
     val model: String = "deepseek-v4-flash",
     val anthropicBaseUrl: String = DEFAULT_ANTHROPIC_BASE_URL,
     val anthropicModel: String = DEFAULT_ANTHROPIC_MODEL,
-    val sourceLang: String = Languages.AUTO.code,
+    val sourceLang: String = "en",
     val targetLang: String = "zh-CN",
     val promptTemplate: String = Settings.DEFAULT_PROMPT,
     val openAiRequestOptions: OpenAiRequestOptions = OpenAiRequestOptions(),
@@ -658,7 +658,7 @@ data class TranslationPreset(
     val ttsEnabled: Boolean = false,
     val ttsProvider: TtsProvider = TtsProvider.SYSTEM,
     val translatorEngine: TranslatorEngine = TranslatorEngine.OPENAI,
-    val openAiProvider: OpenAiProvider = OpenAiProvider.CUSTOM,
+    val openAiProvider: OpenAiProvider = OpenAiProvider.BILIBILI,
     val deeplPro: Boolean = false,
     val deeplProtocol: DeeplProtocol = DeeplProtocol.OFFICIAL,
     val deeplBaseUrl: String = "",
@@ -676,8 +676,8 @@ data class TranslationPreset(
     val paddleModelVersion: PaddleModelVersion = PaddleModelVersion.V5_MOBILE,
     val paddleDetectionProfile: PaddleDetectionProfile = PaddleDetectionProfile.FAST,
     val apiTimeoutSeconds: Int = 30,
-    val mergeAdjacentBlocks: Boolean = false,
-    val mergeStrength: MergeStrength = MergeStrength.STANDARD,
+    val mergeAdjacentBlocks: Boolean = true,
+    val mergeStrength: MergeStrength = MergeStrength.AGGRESSIVE,
     val textOrientationAutoDetect: Boolean = true,
     val captureContentOrientation: CaptureContentOrientation = CaptureContentOrientation.AUTO,
     val manualTextOrientation: com.gameocr.app.ocr.TextOrientation? = null,

@@ -35,6 +35,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -59,6 +60,12 @@ object AppModule {
         privateCleartextInterceptor: PrivateCleartextInterceptor,
         performanceDiagnostics: RuntimePerformanceDiagnostics,
     ): OkHttpClient = OkHttpClient.Builder()
+        // 本地构建补丁（小鱼）：默认 Dispatcher 同主机并发只有 5，密集页面几十个块
+        // 只能排队分波请求，是整页翻译慢的主因之一。放宽到 16。
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 16
+        })
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

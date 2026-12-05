@@ -4,7 +4,6 @@
     <string name="settings_engine_local_index_translate">Index-Translate-2B</string>
     <string name="settings_engine_local_qwen3">Qwen3-0.6B</string>
     <string name="settings_ocr_chip_devanagari">Devanagari</string>
-    <string name="settings_about_user_guide">User Guide</string>
     <string name="settings_share_entire_screen">Share entire screen</string>
     <string name="translation_library_disable_all">Disable all</string>
     <string name="settings_auto_ocr_title">Automatic recognition settings</string>
@@ -138,8 +137,6 @@
     <string name="main_compat_battery_risk_sub">Disable battery optimization to avoid translation interruptions</string>
     <string name="main_compat_a11y_off_sub">Tap to enable in system settings</string>
     <string name="main_compat_a11y_busy">Turning on…</string>
-    <string name="main_about_update_sub">Check for a new version</string>
-    <string name="main_about_user_guide_sub">Wiki on GitHub</string>
     <string name="main_hint_media_projection">Selects a capture method based on your device and permissions. Authorization may be required.</string>
     <string name="main_hint_shizuku_ready">Shizuku ready: no permission dialog</string>
     <string name="main_hint_shizuku_not_granted">Shizuku installed but not granted; will request on start</string>
@@ -350,21 +347,17 @@
     <string name="secret_hide">Hide secret</string>
     <string name="settings_section_about">About</string>
     <string name="settings_about_version_format">Version %1$s</string>
-    <string name="settings_about_github_label">GitHub repository</string>
-    <string name="settings_about_open_github">Open in browser</string>
-    <string name="settings_about_tagline">Open-source real-time on-screen translation</string>
-    <string name="settings_about_qq_group_label">QQ community</string>
-    <string name="settings_about_qq_group_name_format">Screen Translator community Group %1$s</string>
     <string name="settings_about_join_qq_group">Join QQ group</string>
     <string name="settings_about_open_source_licenses">Open-source licenses</string>
     <string name="settings_about_third_party_notice_summary">Third-party notices for dependencies and model assets included in or downloaded by this app</string>
     <string name="settings_about_view_licenses">View licenses and notices</string>
-    <string name="settings_about_share_label">Share with friends</string>
-    <string name="settings_about_share_summary">Enjoying Screen Translator? Recommend it to a friend.</string>
-    <string name="settings_about_share_action">Share Screen Translator</string>
     <string name="settings_about_share_chooser">Share Screen Translator</string>
     <string name="settings_about_share_subject">Screen Translator Free and open-source screen translation</string>
-    <string name="settings_about_share_text">Screen Translator is a free and open-source screen translation / OCR app.\nUseful for foreign-language forums, international shopping and trading platforms, manga, games, and videos.\n\nIt supports floating screenshot translation, region and full-screen OCR, continuous translation, manga mode, and offline or cloud LLM translation. It also translates dialogue from videos and games in real time, displaying the original text and translation as bilingual floating subtitles—even without existing subtitles. Other features include input translation, word lookup, word forms and synonyms, and TTS reading.\n\nWebsite: https://overlaytranslator.top/\nLatest release: %1$s\nSource code: %2$s\n\nDownload only from official channels. Beware of paid resellers.</string>
+    <string name="settings_about_share_text">Screen Translator · Xiaoyu Edition: a customized screen translation tool.
+Tap the floating ball to translate English in any app, with in-place overlay or a floating panel, offline and cloud engines.
+
+Latest release: %1$s
+Project: %2$s</string>
     <string name="main_share_prompt_title">Recommend Screen Translator?</string>
     <string name="main_share_prompt_message">If Screen Translator has been useful, consider recommending it to a friend who also needs translation.</string>
     <string name="main_share_prompt_confirm">Share with a friend</string>
@@ -1249,8 +1242,6 @@
     <string name="ocr_lang_issue_btn_keep">Keep as-is</string>
 
     <!-- Check for updates (GitHub Releases API) -->
-    <string name="update_btn_check">Check for updates</string>
-    <string name="update_btn_checking">Checking…</string>
     <string name="update_dialog_title_new">Update available</string>
     <string name="update_dialog_title_uptodate">Up to date</string>
     <string name="update_dialog_title_failed">Check failed</string>

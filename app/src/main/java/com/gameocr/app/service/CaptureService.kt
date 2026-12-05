@@ -4773,6 +4773,12 @@ class CaptureService : Service() {
         // apply a floating-only grouping policy, while this Blocks path remains one-to-one.
         val pagePlan = preparePageTranslationPlan(blocks, settings, RenderMode.BLOCKS, diagId)
         val translationUnits = pagePlan.units
+        // 本地构建补丁（小鱼）：单个字符或纯标点的碎块不擦不画——它们多是图片里的
+        // 微小文字/符号，擦除重画只会留下残片，原样保留最干净。
+        val isMicroFragment: (PageTranslationUnit) -> Boolean = { unit ->
+            val t = unit.sourceText.trim()
+            t.length <= 1 || t.none { it.isLetterOrDigit() }
+        }
         val successfulMaskBlockIndices = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         val translatedMaskBlockTexts = java.util.concurrent.ConcurrentHashMap<Int, String>()
         fun recordTranslatedUnit(
@@ -4816,26 +4822,30 @@ class CaptureService : Service() {
             },
             prepare = {},
             render = { _, unit, translatedText, _, phase ->
-                waitingBlocksShown.await()
-                withContext(Dispatchers.Main) {
-                    updateTranslationUnit(
-                        unit = unit,
-                        translatedText = translatedText,
-                        phase = phase,
-                        translationBatchId = diagId,
-                    )
+                if (!isMicroFragment(unit)) {
+                    waitingBlocksShown.await()
+                    withContext(Dispatchers.Main) {
+                        updateTranslationUnit(
+                            unit = unit,
+                            translatedText = translatedText,
+                            phase = phase,
+                            translationBatchId = diagId,
+                        )
+                    }
                 }
             },
             publishFailure = { pendingIndexes, error ->
                 waitingBlocksShown.await()
                 withContext(Dispatchers.Main) {
                     pendingIndexes.forEach { index ->
-                        updateTranslationUnit(
-                            unit = translationUnits[index],
-                            translatedText = "[!] " + (error.message ?: ""),
-                            phase = AdaptiveTextLayoutPhase.FINAL,
-                            translationBatchId = diagId,
-                        )
+                        if (!isMicroFragment(translationUnits[index])) {
+                            updateTranslationUnit(
+                                unit = translationUnits[index],
+                                translatedText = "[!]",
+                                phase = AdaptiveTextLayoutPhase.FINAL,
+                                translationBatchId = diagId,
+                            )
+                        }
                     }
                 }
             },
@@ -5526,7 +5536,7 @@ class CaptureService : Service() {
                             pageTranslationRowUpdates(
                                 translatedText = PageTranslationPresentationTextPolicy.normalize(
                                     RenderMode.FLOATING_WINDOW,
-                                    "[!] " + (error.message ?: ""),
+                                    "[!]",
                                 ),
                                 unit = translationUnits[index],
                             ).forEach { update ->
@@ -5575,7 +5585,7 @@ class CaptureService : Service() {
                         }
                         if (!callerRetryEnabled) {
                             onUpdate(
-                                "[!] " + (e.message ?: ""),
+                                "[!]",
                                 AdaptiveTextLayoutPhase.FINAL,
                             )
                         }
@@ -5691,7 +5701,7 @@ class CaptureService : Service() {
                 logVerticalDiag(e, it, "translateOne translation error ${blockIndex.toDiagBlockLabel()}")
             }
             onUpdate(
-                "[!] " + (e.message ?: ""),
+                "[!]",
                 AdaptiveTextLayoutPhase.FINAL,
             )
             logRepository.error(

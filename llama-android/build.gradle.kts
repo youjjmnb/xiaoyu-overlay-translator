@@ -111,6 +111,11 @@ android {
                 // 那时再单独排除该变体。
                 arguments += "-DGGML_CPU_ALL_VARIANTS=ON"
                 arguments += "-DGGML_LLAMAFILE=OFF"
+                // 本地构建补丁（小鱼）：沙箱内 CMake 自带下载器过不了代理鉴权，
+                // Vulkan-Headers 改从本地预下载目录读取（v1.3.275，与上游声明版本一致）。
+                arguments += "-DFETCHCONTENT_SOURCE_DIR_GAMEOCR_VULKAN_HEADERS=/home/hatch/local-assets/Vulkan-Headers-1.3.275"
+                // 同上：llama.cpp/ggml 的 KleidiAI 依赖同样改走本地预下载（v1.31.0）。
+                arguments += "-DFETCHCONTENT_SOURCE_DIR_KLEIDIAI=/home/hatch/local-assets/kleidiai-src/kleidiai-v1.31.0"
             }
         }
         aarMetadata {

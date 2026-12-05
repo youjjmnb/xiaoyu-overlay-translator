@@ -43,7 +43,10 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Code
@@ -81,6 +84,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -275,6 +280,8 @@ fun MainScreen(
     var pendingSaveBeforePresetSwitch by remember { mutableStateOf<TranslationPreset?>(null) }
     var pendingPresetSaveName by rememberSaveable { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
+    // 小鱼 fast12：主页底部页签（0 翻译 / 1 工具 / 2 关于），默认翻译页
+    var xiaoyuMainTab by remember { mutableStateOf(0) }
     fun launchSettingsWrite(write: suspend () -> Unit) = scope.launch {
         runSettingsWrite(
             onFailure = { snackbarHostState.showSnackbar(context.getString(R.string.settings_storage_save_failed)) },
@@ -327,7 +334,7 @@ fun MainScreen(
             topUpdateState !is com.gameocr.app.update.UpdateViewModel.State.Idle,
     )
     LaunchedEffect(Unit) {
-        updateVm.autoCheckIfDue()
+        // 小鱼 fast12：已停用启动自动检查更新——小鱼版不查上游新版、不弹窗打扰
         if (!viewModel.recordMainScreenEntryForSharePrompt()) return@LaunchedEffect
 
         delay(SHARE_PROMPT_DELAY_MS)
@@ -778,7 +785,30 @@ fun MainScreen(
                 )
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            // 小鱼 fast12：底部导航分页——一个画面只放一类内容
+            NavigationBar {
+                NavigationBarItem(
+                    selected = xiaoyuMainTab == 0,
+                    onClick = { xiaoyuMainTab = 0 },
+                    icon = { Icon(Icons.Default.Translate, contentDescription = null) },
+                    label = { Text("翻译") },
+                )
+                NavigationBarItem(
+                    selected = xiaoyuMainTab == 1,
+                    onClick = { xiaoyuMainTab = 1 },
+                    icon = { Icon(Icons.Default.Build, contentDescription = null) },
+                    label = { Text("工具") },
+                )
+                NavigationBarItem(
+                    selected = xiaoyuMainTab == 2,
+                    onClick = { xiaoyuMainTab = 2 },
+                    icon = { Icon(Icons.Default.Info, contentDescription = null) },
+                    label = { Text("关于") },
+                )
+            }
+        }
     ) { inner ->
         Column(
             modifier = Modifier
@@ -788,6 +818,8 @@ fun MainScreen(
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // 小鱼 fast12：分页——翻译页（截屏/图库轮播 + 预设）
+            if (xiaoyuMainTab == 0) {
             CaptureGalleryCarousel(
                 initialPageIndex = initialCarouselPageIndex,
                 onPageChanged = onCarouselPageChanged,
@@ -938,6 +970,7 @@ fun MainScreen(
                     }
                 },
             )
+            }
 
             // 截屏区域入口暂时隐藏；按产品要求保留完整代码，便于后续恢复。
             /* BEGIN_DISABLED_SCREENSHOT_REGION
@@ -976,6 +1009,8 @@ fun MainScreen(
 
             // 系统兼容：自启动、电池白名单、无障碍各一行。完成的项显示绿色标签且不可点；
             // 自启动没有公开 API 可探测，始终保留箭头可点。
+            // 小鱼 fast12：分页——工具页（系统兼容引导；区域卡上游已注释禁用，保持原样不复活）
+            if (xiaoyuMainTab == 1) {
             ActionCard(title = stringResource(R.string.main_section_rom_guide), listStyle = true) {
                 HomeListRow(
                     icon = Icons.Outlined.PowerSettingsNew,
@@ -1047,8 +1082,11 @@ fun MainScreen(
                     },
                 )
             }
+            }
 
             // 关于：放在主屏底部，方便用户一眼看到版本号 / GitHub
+            // 小鱼 fast12：分页——关于页
+            if (xiaoyuMainTab == 2) {
             ActionCard(
                 title = stringResource(R.string.settings_section_about),
                 listStyle = true,
@@ -1059,6 +1097,7 @@ fun MainScreen(
                     onShareApp = onShareApp,
                 )
             }
+            }
 
             // 底部留空
             Box(Modifier.size(24.dp))
@@ -1066,10 +1105,7 @@ fun MainScreen(
     }
 }
 
-internal const val GITHUB_URL = "https://github.com/ciddwd/overlay-translator"
-internal const val USER_GUIDE_URL = "https://github.com/ciddwd/overlay-translator/wiki"
-internal const val QQ_GROUP_NUMBER = "1059655926"
-internal const val QQ_GROUP_URL = "https://qun.qq.com/universal-share/share?ac=1&authKey=%2Fs0%2FaO4mEHsgutzjUnhGIQEWLcAcGPXTefUY2YwdMkPdnHHuB%2FpLZm9hPjcrw6n5&busi_data=eyJncm91cENvZGUiOiIxMDU5NjU1OTI2IiwidG9rZW4iOiJ4b25nS0FvSFQyMko4WjJTMHhGRlIwSnppeVB2eGJCNjFua0FDTGZzNUhEWlY3VkdPcFVaOEdMams0aEY3aFBTIiwidWluIjoiNTcyMjQyOTk4In0%3D&data=j7H7DHUunIEqMXYLZxhTkx-K_LZTTs5aBJS95LT_Y50uQy37d5IiUU2y3gAPcy9CYRzRufvHuTCaSHOQsLTkTw&svctype=4&tempid=h5_group_info"
+internal const val GITHUB_URL = "https://github.com/youjjmnb/xiaoyu-overlay-translator"
 private const val SHARE_PROMPT_DELAY_MS = 1_200L
 
 @Composable
@@ -1077,55 +1113,31 @@ private fun AboutContent(
     onOpenLegalNotices: () -> Unit,
     onShareApp: () -> Unit,
 ) {
-    val context = LocalContext.current
+    // 小鱼 fast12/fast13：关于卡换小鱼版——撤掉上游的 GitHub 项目地址 / 使用手册 /
+    // 分享给朋友 / QQ 交流群，只保留开源许可证一行（开源出处要求）；检查更新恢复为手动入口，
+    // 指向小鱼自己的仓库（UpdateChecker 已改），不自动弹窗。标题与说明为小鱼版文案。
     val updateVm: com.gameocr.app.update.UpdateViewModel = hiltViewModel()
     val updateState by updateVm.state.collectAsState()
     val checking = updateState is com.gameocr.app.update.UpdateViewModel.State.Checking
-    val openUrl: (String) -> Unit = { url ->
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-    }
-
-    // 版本号在卡头右侧；这里一行标语，其余每项都是一行：图标、标题、说明、末尾箭头或外链图标。
     Text(
-        text = stringResource(R.string.settings_about_tagline),
+        text = "屏译 · 小鱼版",
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+        text = "小鱼定制的屏幕翻译：点悬浮球，翻译任意软件里的英文。",
         modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-
     HomeListRow(
         icon = Icons.Outlined.Refresh,
-        title = stringResource(if (checking) R.string.update_btn_checking else R.string.update_btn_check),
-        subtitle = stringResource(R.string.main_about_update_sub),
+        title = if (checking) "检查更新中…" else "检查更新（小鱼版）",
+        subtitle = "到小鱼的仓库看看有没有新版本",
         trailing = if (checking) HomeRowTrailing.Busy else HomeRowTrailing.Chevron,
         highlighted = checking,
         onClick = { updateVm.check() },
-    )
-    HomeListRow(
-        icon = Icons.Outlined.Code,
-        title = stringResource(R.string.settings_about_github_label),
-        subtitle = GITHUB_URL.removePrefix("https://"),
-        trailing = HomeRowTrailing.External,
-        onClickLabel = stringResource(R.string.settings_about_open_github),
-        onClick = { openUrl(GITHUB_URL) },
-    )
-    HomeListRow(
-        icon = Icons.AutoMirrored.Outlined.MenuBook,
-        title = stringResource(R.string.settings_about_user_guide),
-        subtitle = stringResource(R.string.main_about_user_guide_sub),
-        trailing = HomeRowTrailing.External,
-        onClick = {
-            runCatching {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(USER_GUIDE_URL))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
-        },
     )
     HomeListRow(
         icon = Icons.Outlined.Description,
@@ -1135,25 +1147,6 @@ private fun AboutContent(
         onClickLabel = stringResource(R.string.settings_about_view_licenses),
         onClick = onOpenLegalNotices,
     )
-    HomeListRow(
-        icon = Icons.Outlined.Share,
-        title = stringResource(R.string.settings_about_share_label),
-        subtitle = stringResource(R.string.settings_about_share_summary),
-        trailing = HomeRowTrailing.Chevron,
-        onClickLabel = stringResource(R.string.settings_about_share_action),
-        onClick = onShareApp,
-    )
-    HomeListRow(
-        icon = Icons.Outlined.Forum,
-        title = stringResource(R.string.settings_about_qq_group_label),
-        subtitle = stringResource(R.string.settings_about_qq_group_name_format, QQ_GROUP_NUMBER),
-        trailing = HomeRowTrailing.External,
-        onClickLabel = stringResource(R.string.settings_about_join_qq_group),
-        onClick = { openUrl(QQ_GROUP_URL) },
-    )
-
-    // 注意：UpdateResultDialog 已提到 MainScreen 顶层（避免自动检测弹窗被关于卡折叠遮住），
-    // 这里不再重复挂——同一 ViewModel state，顶层 dialog 也响应"检查更新"按钮触发的 check()。
 }
 
 private fun launchAppShare(

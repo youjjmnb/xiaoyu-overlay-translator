@@ -80,11 +80,11 @@ class UpdateChecker @Inject constructor(
     }
 
     companion object {
-        // 主仓库 owner/repo —— 与 README badge URL 一致
+        // 小鱼版仓库 owner/repo —— 主人自己的 GitHub 仓库，检查更新指向这里
         private const val LATEST_RELEASE_URL =
-            "https://api.github.com/repos/ciddwd/overlay-translator/releases/latest"
+            "https://api.github.com/repos/youjjmnb/xiaoyu-overlay-translator/releases/latest"
         const val RELEASE_PAGE_URL =
-            "https://github.com/ciddwd/overlay-translator/releases/latest"
+            "https://github.com/youjjmnb/xiaoyu-overlay-translator/releases/latest"
     }
 }
 

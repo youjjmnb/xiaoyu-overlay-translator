@@ -80,10 +80,10 @@ abstract class PrepareOnnxRuntimeTask : DefaultTask() {
 }
 
 val prepareOnnxRuntime = tasks.register<PrepareOnnxRuntimeTask>("prepareOnnxRuntime") {
-    sherpaUrl.set("https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar")
+    sherpaUrl.set("file:///home/hatch/local-assets/sherpa-onnx.aar")
     sherpaSha256.set("633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96")
     val runtimeVersion = libs.versions.onnxruntime.get()
-    runtimeUrl.set("https://github.com/csukuangfj/onnxruntime-libs/releases/download/v$runtimeVersion/onnxruntime-android-$runtimeVersion.zip")
+    runtimeUrl.set("file:///home/hatch/local-assets/onnxruntime-android-1.28.2.zip")
     runtimeSha256.set("01518867f78241138b6aa25925802e843a4fa9085af8d303d49e35bbb52aff4d")
     outputDir.set(layout.buildDirectory.dir("generated/onnxruntime"))
 }
@@ -133,8 +133,8 @@ android {
         applicationId = "com.gameocr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.4.8"
+        versionCode = 34
+        versionName = "0.4.8-fast12"
 
         // Controlled local-LLM A/B switch. PP remains device-policy selected (6 on the
         // target 8-core phone); TG can be rebuilt as 4 or 6 without source changes.

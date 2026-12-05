@@ -82,8 +82,22 @@ class AutomaticOcrRecognizer @Inject constructor(
         try {
             // Compare every script candidate: language ID cannot validate glyphs that OCR misread.
             val passes = linkedMapOf<OcrEngineKind, List<TextBlock>>()
-            for (kind in listOf(OcrEngineKind.ML_KIT_JAPANESE, OcrEngineKind.ML_KIT_KOREAN,
-                OcrEngineKind.ML_KIT_CHINESE, OcrEngineKind.ML_KIT_LATIN) +
+            // 本地构建补丁（小鱼）：源语言已固定时只跑对应文字的识别通道，不再把
+            // 日/韩/中/拉丁四套全跑一遍再仲裁——密集英文页能省掉大半识别时间。
+            // 源语言为自动检测或其它文字时保持原有全通道行为；精修阶段仍可按需
+            // 补跑其它引擎（下方 passes[selected.engine] 缺失时现场识别）。
+            val passKinds = when {
+                settings.sourceLang == "en" -> listOf(OcrEngineKind.ML_KIT_LATIN)
+                settings.sourceLang.startsWith("zh") ->
+                    listOf(OcrEngineKind.ML_KIT_CHINESE, OcrEngineKind.ML_KIT_LATIN)
+                settings.sourceLang == "ja" ->
+                    listOf(OcrEngineKind.ML_KIT_JAPANESE, OcrEngineKind.ML_KIT_LATIN)
+                settings.sourceLang == "ko" ->
+                    listOf(OcrEngineKind.ML_KIT_KOREAN, OcrEngineKind.ML_KIT_LATIN)
+                else -> listOf(OcrEngineKind.ML_KIT_JAPANESE, OcrEngineKind.ML_KIT_KOREAN,
+                    OcrEngineKind.ML_KIT_CHINESE, OcrEngineKind.ML_KIT_LATIN)
+            }
+            for (kind in passKinds +
                 if (devanagariReady) listOf(OcrEngineKind.ML_KIT_DEVANAGARI) else emptyList()) {
                 val blocks = try {
                     tag(mlKit.recognize(inputFor(kind), kind, settings))

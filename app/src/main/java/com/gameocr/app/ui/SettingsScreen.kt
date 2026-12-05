@@ -529,6 +529,8 @@ fun SettingsScreen(
     var sourceLang by remember { mutableStateOf("auto") }
     var translatorEngine by remember { mutableStateOf(TranslatorEngine.OPENAI) }
     var openAiProvider by remember { mutableStateOf(OpenAiProvider.CUSTOM) }
+    // 小鱼 fast12：冷门分区默认折叠（点标题展开）；仅内存状态，不持久化
+    var xiaoyuExpandedSections by remember { mutableStateOf(setOf<String>()) }
     val bilibiliSelected = translatorEngine == TranslatorEngine.OPENAI &&
         openAiProvider == OpenAiProvider.BILIBILI
     // 端侧 LLM 翻译：状态文本（"已就绪 XX MB" / "未下载" / "下载中 …"）。仅在 LOCAL_* 引擎时显示。
@@ -3885,6 +3887,59 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+            // 小鱼 fast11：快速上手卡（安全版——按钮只改状态变量，保存走页面原有
+            // 保存按钮，不在卡内调用 doSave，避开 fast3/fast8 的闪退路径）
+            item {
+                SectionCard(title = "快速上手") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "第一次用？点下面的按钮，小鱼把推荐配置一次填好，再点右下角的保存按钮就生效。平时点悬浮球就能翻译屏幕上的英文。",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Button(
+                            onClick = {
+                                sourceLang = "en"
+                                targetLang = "zh-CN"
+                                translatorEngine = TranslatorEngine.OPENAI
+                                openAiProvider = OpenAiProvider.BILIBILI
+                                mergeAdjacent = true
+                                mergeStrength = com.gameocr.app.data.MergeStrength.AGGRESSIVE
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("一键推荐配置（小鱼调好的一套）")
+                        }
+                        Text(
+                            text = "显示方式：原位覆盖是把译文盖回原文位置；悬浮面板是把译文列成清单，长文章更清楚。选好记得点保存。",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (renderMode == RenderMode.BLOCKS) {
+                                Button(onClick = { renderMode = RenderMode.BLOCKS }) { Text("✓ 原位覆盖") }
+                                OutlinedButton(onClick = { renderMode = RenderMode.FLOATING_WINDOW }) { Text("悬浮面板") }
+                            } else {
+                                OutlinedButton(onClick = { renderMode = RenderMode.BLOCKS }) { Text("原位覆盖") }
+                                Button(onClick = { renderMode = RenderMode.FLOATING_WINDOW }) { Text("✓ 悬浮面板") }
+                            }
+                        }
+                        Text(
+                            text = "想要快：翻译引擎选 Google；想要准：选 B站；译文叠字就开「合并相邻文字」。",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = "通用",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                )
+            }
+
             // —— 通用 ——
             item(key = SectionKeys.GENERAL) {
                 SectionCard(title = null) {
@@ -3906,6 +3961,16 @@ fun SettingsScreen(
                         ThemeModeSelector()
                     }
                 }
+            }
+
+            item {
+                Text(
+                    text = "翻译与语音",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                )
             }
 
             item(key = SectionKeys.PRESETS) {
@@ -4076,9 +4141,6 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    EngineChip(translatorEngine, TranslatorEngine.DEEPL, stringResource(R.string.settings_engine_deepl)) { selectTranslatorEngine(it) }
-                    EngineChip(translatorEngine, TranslatorEngine.NIUTRANS, stringResource(R.string.settings_engine_niutrans)) { selectTranslatorEngine(it) }
-                    EngineChip(translatorEngine, TranslatorEngine.GOOGLE, stringResource(R.string.settings_engine_google)) { selectTranslatorEngine(it) }
                     EngineChip(
                         translatorEngine,
                         TranslatorEngine.OPENAI,
@@ -4088,10 +4150,40 @@ fun SettingsScreen(
                         translatorEngine = it
                         openAiProvider = OpenAiProvider.BILIBILI
                     }
-                    EngineChip(translatorEngine, TranslatorEngine.VOLC, stringResource(R.string.settings_engine_volc)) { selectTranslatorEngine(it) }
+                    EngineChip(translatorEngine, TranslatorEngine.GOOGLE, stringResource(R.string.settings_engine_google)) { selectTranslatorEngine(it) }
+                    EngineChip(translatorEngine, TranslatorEngine.DEEPL, stringResource(R.string.settings_engine_deepl)) { selectTranslatorEngine(it) }
                     EngineChip(translatorEngine, TranslatorEngine.BAIDU_FANYI, stringResource(R.string.settings_engine_baidu_fanyi)) { selectTranslatorEngine(it) }
                     EngineChip(translatorEngine, TranslatorEngine.TENCENT, stringResource(R.string.settings_engine_tencent)) { selectTranslatorEngine(it) }
+                    EngineChip(translatorEngine, TranslatorEngine.VOLC, stringResource(R.string.settings_engine_volc)) { selectTranslatorEngine(it) }
+                    EngineChip(translatorEngine, TranslatorEngine.NIUTRANS, stringResource(R.string.settings_engine_niutrans)) { selectTranslatorEngine(it) }
                     EngineChip(translatorEngine, TranslatorEngine.YOUDAO_PICTRANS, stringResource(R.string.settings_engine_youdao_pictrans)) { selectTranslatorEngine(it) }
+                }
+
+                // 小鱼 fast12：当前所选引擎的优/缺/适合说明（引擎按好用度排序见上方各组 chip 顺序）
+                val xiaoyuEngineDesc = when {
+                    bilibiliSelected -> "B站翻译：优 免费免密钥、译文通顺；缺 长页慢。适合日常文章、帖子、应用界面"
+                    translatorEngine == TranslatorEngine.GOOGLE_ML_KIT -> "ML Kit 离线：优 断网能用、不耗流量；缺 译文生硬、首次要下语言包。适合无网络、简单词句"
+                    translatorEngine == TranslatorEngine.GOOGLE -> "Google：优 最快，整页约3秒；缺 译文糙、密集请求会被限流。适合长文档速览、界面速翻"
+                    translatorEngine == TranslatorEngine.DEEPL -> "DeepL：优 专业准确、语气正式；缺 要注册填密钥、免费额度少。适合工作文档、论文、技术资料"
+                    translatorEngine == TranslatorEngine.OPENAI -> "OpenAI 兼容：优 能接 DeepSeek/GPT、质量可调；缺 地址密钥模型名都要填。适合长文、专业内容"
+                    translatorEngine == TranslatorEngine.ANTHROPIC -> "Anthropic 兼容：优 理解力强；缺 要密钥、偏贵。适合小说、专栏等文学长文"
+                    translatorEngine == TranslatorEngine.BAIDU_FANYI -> "百度翻译：优 国内直连稳；缺 要开通填 AppID/密钥、免费额度小。适合已有百度账号、日常短句"
+                    translatorEngine == TranslatorEngine.TENCENT -> "腾讯翻译：优 国内直连；缺 要腾讯云密钥、配置繁琐。适合已有腾讯云账号"
+                    translatorEngine == TranslatorEngine.VOLC -> "火山引擎：优 支持批量翻译；缺 要开通填 AK/SK。适合大批量文本"
+                    translatorEngine == TranslatorEngine.NIUTRANS -> "小牛翻译：优 语种多；缺 要密钥。适合冷门小语种"
+                    translatorEngine == TranslatorEngine.YOUDAO_PICTRANS -> "有道图片翻译：优 整图直译、不用先 OCR；缺 要密钥、按量收费。适合漫画、海报、图片文字"
+                    translatorEngine == TranslatorEngine.LOCAL_HY_MT2 -> "本地 Hy-MT2：优 完全离线；缺 要下 1.1G 模型、慢。适合没网时多语种应急"
+                    translatorEngine == TranslatorEngine.LOCAL_SAKURA -> "本地 Sakura：优 日译中 ACG 专用、离线；缺 仅日→中、模型 1.26G、慢。适合日语漫画、轻小说"
+                    translatorEngine == TranslatorEngine.LOCAL_QWEN3 -> "本地 Qwen3：优 离线通用；缺 慢、占空间。适合没网应急"
+                    translatorEngine == TranslatorEngine.LOCAL_INDEX_TRANSLATE -> "本地 Index：优 离线通用；缺 慢、占空间。适合没网应急"
+                    else -> null
+                }
+                if (xiaoyuEngineDesc != null) {
+                    Text(
+                        text = xiaoyuEngineDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 if (translatorEngine == TranslatorEngine.OPENAI && !bilibiliSelected) {
@@ -4774,7 +4866,96 @@ fun SettingsScreen(
             // 灰显 + 禁用 chip 让用户一眼明白 + 不能误操作。
             }
 
+            // —— 输入翻译 ——
+            item(key = SectionKeys.INPUT_TRANSLATION) {
+            SettingsSearchTarget(
+                searchTargetRegistry,
+                R.string.settings_search_item_input_translation,
+            ) {
+            SectionCard(title = stringResource(R.string.settings_section_input_translation)) {
+                Text(
+                    stringResource(R.string.settings_input_translation_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(R.string.settings_input_translation_double_action),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                SettingsChoiceRow(modifier = Modifier.fillMaxWidth()) {
+                    InputTranslationDoubleAction.entries.forEachIndexed { index, action ->
+                        SettingsChoiceButton(
+                            selected = inputTranslationDoubleAction == action,
+                            onClick = {
+                                inputTranslationDoubleAction = action
+                                launchSettingsWrite {
+                                    viewModel.saveInputTranslationDoubleAction(action)
+                                }
+                            },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        when (action) {
+                                            InputTranslationDoubleAction.FULL_SCREEN ->
+                                                R.string.settings_input_translation_double_full_screen
+                                            InputTranslationDoubleAction.WORD_SELECT ->
+                                                R.string.settings_input_translation_double_word_select
+                                        }
+                                    )
+                                )
+                            },
+                        )
+                    }
+                }
+                Text(
+                    stringResource(R.string.settings_input_translation_double_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(R.string.settings_input_translation_permission),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    enabled = !accessibilityServiceEnabled,
+                    onClick = {
+                        scope.launch {
+                            if (!viewModel.enableAccessibilityViaShizuku()) {
+                                context.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        stringResource(
+                            if (accessibilityServiceEnabled) {
+                                R.string.settings_btn_a11y_enabled
+                            } else {
+                                R.string.settings_btn_open_a11y
+                            }
+                        )
+                    )
+                }
+            }
+            }
+            }
+
             item(key = SectionKeys.TTS) {
+                // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
+                if (!xiaoyuExpandedSections.contains(SectionKeys.TTS)) {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_tts),
+                        expanded = false,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.TTS },
+                    )
+                } else {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_tts),
+                        expanded = true,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.TTS },
+                    )
                 SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_TTS) {
                     SectionCard(title = stringResource(R.string.settings_section_tts)) {
                         TtsSettings(
@@ -5046,6 +5227,17 @@ fun SettingsScreen(
                         )
                     }
                 }
+                }
+            }
+
+            item {
+                Text(
+                    text = "文字识别",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                )
             }
 
             item(key = SectionKeys.OCR) {
@@ -5651,6 +5843,19 @@ fun SettingsScreen(
             }
 
             item(key = SectionKeys.ASR) {
+                // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
+                if (!xiaoyuExpandedSections.contains(SectionKeys.ASR)) {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_asr_title),
+                        expanded = false,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.ASR },
+                    )
+                } else {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_asr_title),
+                        expanded = true,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.ASR },
+                    )
                 SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_ASR) {
                 AsrSettingsSection(
                     advancedExpanded = asrAdvancedExpanded,
@@ -5688,6 +5893,17 @@ fun SettingsScreen(
                     },
                 )
                 }
+                }
+            }
+
+            item {
+                Text(
+                    text = "显示与悬浮",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                )
             }
 
             // —— 译文显示 ——
@@ -5980,8 +6196,43 @@ fun SettingsScreen(
             // —— 悬浮按钮 ——
             }
 
+            item(key = SectionKeys.FLOATING) {
+                SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_FLOATING, *SEARCH_TARGET_ARC_MENU) {
+                    FloatingSettingsOverview(
+                        appearance = floatingAppearanceContent,
+                        menuMode = {
+                            SettingsSearchTarget(searchTargetRegistry, R.string.settings_quick_panel_enabled) {
+                                QuickPanelSettingsControl(
+                                    settings = initialSettings, viewModel = viewModel,
+                                    snackbarHostState = snackbarHostState,
+                                    onSaved = { enabled -> initialSettings = initialSettings?.copy(quickPanelEnabled = enabled) },
+                                )
+                            }
+                        },
+                        dockSummary = stringResource(if (floatingSnapEdge) R.string.main_status_enabled else R.string.common_close),
+                        quickPanelEnabled = quickPanelEnabled,
+                        onOpen = { page ->
+                            if (canOpenFloatingSettingsPage(page, quickPanelEnabled)) floatingSettingsPage = page
+                        },
+                    )
+                }
+            }
+
             // —— 划词翻译 ——
             item(key = SectionKeys.WORD_SELECT) {
+                // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
+                if (!xiaoyuExpandedSections.contains(SectionKeys.WORD_SELECT)) {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_word_select),
+                        expanded = false,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.WORD_SELECT },
+                    )
+                } else {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_word_select),
+                        expanded = true,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.WORD_SELECT },
+                    )
             SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_WORD_SELECT) {
             SectionCard(title = stringResource(R.string.settings_section_word_select)) {
                 SwitchRow(
@@ -6040,9 +6291,23 @@ fun SettingsScreen(
                 }
             }
             }
+                }
             }
 
             item(key = SectionKeys.CAPTURE_REGION) {
+                // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
+                if (!xiaoyuExpandedSections.contains(SectionKeys.CAPTURE_REGION)) {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_capture_region),
+                        expanded = false,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.CAPTURE_REGION },
+                    )
+                } else {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_capture_region),
+                        expanded = true,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.CAPTURE_REGION },
+                    )
             SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_CAPTURE_REGION) {
             SectionCard(title = stringResource(R.string.settings_section_capture_region)) {
                 SwitchRow(
@@ -6148,82 +6413,17 @@ fun SettingsScreen(
                 }
             }
             }
+                }
             }
 
-            // —— 输入翻译 ——
-            item(key = SectionKeys.INPUT_TRANSLATION) {
-            SettingsSearchTarget(
-                searchTargetRegistry,
-                R.string.settings_search_item_input_translation,
-            ) {
-            SectionCard(title = stringResource(R.string.settings_section_input_translation)) {
+            item {
                 Text(
-                    stringResource(R.string.settings_input_translation_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "触发与手势",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
                 )
-                Text(
-                    stringResource(R.string.settings_input_translation_double_action),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                SettingsChoiceRow(modifier = Modifier.fillMaxWidth()) {
-                    InputTranslationDoubleAction.entries.forEachIndexed { index, action ->
-                        SettingsChoiceButton(
-                            selected = inputTranslationDoubleAction == action,
-                            onClick = {
-                                inputTranslationDoubleAction = action
-                                launchSettingsWrite {
-                                    viewModel.saveInputTranslationDoubleAction(action)
-                                }
-                            },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        when (action) {
-                                            InputTranslationDoubleAction.FULL_SCREEN ->
-                                                R.string.settings_input_translation_double_full_screen
-                                            InputTranslationDoubleAction.WORD_SELECT ->
-                                                R.string.settings_input_translation_double_word_select
-                                        }
-                                    )
-                                )
-                            },
-                        )
-                    }
-                }
-                Text(
-                    stringResource(R.string.settings_input_translation_double_help),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    stringResource(R.string.settings_input_translation_permission),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(
-                    enabled = !accessibilityServiceEnabled,
-                    onClick = {
-                        scope.launch {
-                            if (!viewModel.enableAccessibilityViaShizuku()) {
-                                context.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        stringResource(
-                            if (accessibilityServiceEnabled) {
-                                R.string.settings_btn_a11y_enabled
-                            } else {
-                                R.string.settings_btn_open_a11y
-                            }
-                        )
-                    )
-                }
-            }
-            }
             }
 
             // —— 循环触发器 ——
@@ -6440,6 +6640,19 @@ fun SettingsScreen(
             }
 
             item(key = SectionKeys.GESTURES) {
+                // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
+                if (!xiaoyuExpandedSections.contains(SectionKeys.GESTURES)) {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.gesture_motion_title),
+                        expanded = false,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.GESTURES },
+                    )
+                } else {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.gesture_motion_title),
+                        expanded = true,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.GESTURES },
+                    )
                 SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_GESTURES) {
                     GestureSettingsOverview(
                         globalGesturesEnabled = gestureUi.globalEnabled,
@@ -6453,31 +6666,33 @@ fun SettingsScreen(
                         onOpen = { page -> floatingSettingsPage = page },
                     )
                 }
-            }
-
-            item(key = SectionKeys.FLOATING) {
-                SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_FLOATING, *SEARCH_TARGET_ARC_MENU) {
-                    FloatingSettingsOverview(
-                        appearance = floatingAppearanceContent,
-                        menuMode = {
-                            SettingsSearchTarget(searchTargetRegistry, R.string.settings_quick_panel_enabled) {
-                                QuickPanelSettingsControl(
-                                    settings = initialSettings, viewModel = viewModel,
-                                    snackbarHostState = snackbarHostState,
-                                    onSaved = { enabled -> initialSettings = initialSettings?.copy(quickPanelEnabled = enabled) },
-                                )
-                            }
-                        },
-                        dockSummary = stringResource(if (floatingSnapEdge) R.string.main_status_enabled else R.string.common_close),
-                        quickPanelEnabled = quickPanelEnabled,
-                        onOpen = { page ->
-                            if (canOpenFloatingSettingsPage(page, quickPanelEnabled)) floatingSettingsPage = page
-                        },
-                    )
                 }
             }
 
+            item {
+                Text(
+                    text = "系统与高级",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                )
+            }
+
             item(key = SectionKeys.DEVELOPER) {
+                // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
+                if (!xiaoyuExpandedSections.contains(SectionKeys.DEVELOPER)) {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_developer),
+                        expanded = false,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.DEVELOPER },
+                    )
+                } else {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_developer),
+                        expanded = true,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.DEVELOPER },
+                    )
             SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_DEVELOPER) {
             SectionCard(
                 title = stringResource(R.string.settings_section_developer),
@@ -6552,9 +6767,23 @@ fun SettingsScreen(
             // —— 网络（全局，跨 OCR / 翻译）——
             }
 
+                }
             }
 
             item(key = SectionKeys.NETWORK) {
+                // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
+                if (!xiaoyuExpandedSections.contains(SectionKeys.NETWORK)) {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_network),
+                        expanded = false,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.NETWORK },
+                    )
+                } else {
+                    XiaoyuSectionGateRow(
+                        title = stringResource(R.string.settings_section_network),
+                        expanded = true,
+                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.NETWORK },
+                    )
             SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_NETWORK) {
             SectionCard(title = stringResource(R.string.settings_section_network)) {
                 SettingsSearchTarget(searchTargetRegistry, R.string.settings_search_item_api_timeout) {
@@ -6717,6 +6946,7 @@ fun SettingsScreen(
             // 给 FAB 留出底部空间，避免最后一项被遮挡
             }
 
+                }
             }
 
             item(key = "bottom_spacer") {
@@ -9036,20 +9266,29 @@ private object SectionKeys {
     const val GENERAL = "general"
 }
 
+// 小鱼 fast7：顺序与设置页 LazyColumn 的实际条目一一对应（含快速上手卡与
+// 分类标题占位），否则 settingsSectionIndex 算出的滚动位置会错位。
 internal val SETTINGS_SECTION_KEYS_IN_ORDER = listOf(
+    "xiaoyu_quick_start",
+    "xiaoyu_header_general",
     SectionKeys.GENERAL,
+    "xiaoyu_header_translate",
     SectionKeys.PRESETS,
     SectionKeys.TRANSLATE,
+    SectionKeys.INPUT_TRANSLATION,
     SectionKeys.TTS,
+    "xiaoyu_header_ocr",
     SectionKeys.OCR,
     SectionKeys.ASR,
+    "xiaoyu_header_display",
     SectionKeys.OVERLAY,
+    SectionKeys.FLOATING,
     SectionKeys.WORD_SELECT,
     SectionKeys.CAPTURE_REGION,
-    SectionKeys.INPUT_TRANSLATION,
+    "xiaoyu_header_trigger",
     SectionKeys.TRIGGER,
     SectionKeys.GESTURES,
-    SectionKeys.FLOATING,
+    "xiaoyu_header_system",
     SectionKeys.DEVELOPER,
     SectionKeys.NETWORK,
 )
@@ -10872,6 +11111,39 @@ internal fun MoreOptionsChip(label: String, enabled: Boolean = true, onClick: ()
         onClick = onClick,
         label = { Text(label) },
     )
+}
+
+/**
+ * 小鱼 fast12：冷门分区的折叠标题行。折叠时分区条目只渲染这一行，
+ * 点击展开原有全部内容，再点收起。条目本身不增删，位置表索引不受影响。
+ */
+@Composable
+internal fun XiaoyuSectionGateRow(
+    title: String,
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    SectionCard(title = null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (expanded) "点击收起" else "点击展开",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
 }
 
 @Composable

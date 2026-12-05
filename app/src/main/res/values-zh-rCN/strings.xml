@@ -4,7 +4,6 @@
     <string name="settings_engine_local_index_translate">Index-Translate-2B</string>
     <string name="settings_engine_local_qwen3">Qwen3-0.6B</string>
     <string name="settings_ocr_chip_devanagari">天城文</string>
-    <string name="settings_about_user_guide">使用手册</string>
     <string name="settings_share_entire_screen">共享整个屏幕</string>
     <string name="translation_library_disable_all">全部停用</string>
     <string name="settings_auto_ocr_title">自动识别设置</string>
@@ -138,8 +137,6 @@
     <string name="main_compat_battery_risk_sub">关闭电池优化，避免翻译中断</string>
     <string name="main_compat_a11y_off_sub">点击前往系统设置开启</string>
     <string name="main_compat_a11y_busy">正在开启…</string>
-    <string name="main_about_update_sub">查看是否有新版本</string>
-    <string name="main_about_user_guide_sub">GitHub Wiki</string>
     <string name="main_hint_media_projection">根据设备和授权状态选择截屏方式，必要时需要确认授权。</string>
     <string name="main_hint_shizuku_ready">Shizuku 已就绪，可使用更高的系统权限。</string>
     <string name="main_hint_shizuku_not_granted">Shizuku 已安装但未授权，启动时会请求授权</string>
@@ -350,21 +347,17 @@
     <string name="secret_hide">隐藏密钥</string>
     <string name="settings_section_about">关于</string>
     <string name="settings_about_version_format">版本 %1$s</string>
-    <string name="settings_about_github_label">GitHub 项目地址</string>
-    <string name="settings_about_open_github">在浏览器打开</string>
-    <string name="settings_about_tagline">开源屏幕实时翻译工具</string>
-    <string name="settings_about_qq_group_label">QQ 交流群</string>
-    <string name="settings_about_qq_group_name_format">屏译-ScreenTranslator交流群 群号 %1$s</string>
     <string name="settings_about_join_qq_group">点击链接加入群聊</string>
     <string name="settings_about_open_source_licenses">开源许可证</string>
     <string name="settings_about_third_party_notice_summary">本应用所含依赖项及内置或按需下载模型的第三方声明</string>
     <string name="settings_about_view_licenses">查看许可证与声明</string>
-    <string name="settings_about_share_label">分享给朋友</string>
-    <string name="settings_about_share_summary">觉得屏译好用？推荐给朋友吧。</string>
-    <string name="settings_about_share_action">分享屏译</string>
     <string name="settings_about_share_chooser">分享屏译</string>
     <string name="settings_about_share_subject">屏译 Screen Translator｜开源免费的屏幕翻译工具</string>
-    <string name="settings_about_share_text">屏译 Screen Translator 是一款开源免费的屏幕翻译 / OCR 工具。\n适合外文论坛、跨境购物与交易平台、漫画、游戏和视频等场景。\n\n支持悬浮窗截图翻译、区域与全屏识别、循环翻译、漫画模式，以及离线和云端 LLM 翻译；支持视频与游戏对白实时翻译，以双语对照悬浮字幕显示原文和译文，没有原字幕也能使用。还支持输入翻译、划词查词、查看词形与同义词，以及 TTS 朗读。\n\n官网：https://overlaytranslator.top/\n最新版下载：%1$s\n开源项目：%2$s\n\n请从官方发布渠道下载，谨防付费倒卖。</string>
+    <string name="settings_about_share_text">屏译 · 小鱼版：小鱼定制的屏幕翻译工具。
+点悬浮球，翻译任意软件里的英文；支持原位覆盖与悬浮面板、离线与云端多种翻译引擎。
+
+最新版下载：%1$s
+项目地址：%2$s</string>
     <string name="main_share_prompt_title">愿意把屏译推荐给朋友吗？</string>
     <string name="main_share_prompt_message">如果屏译对你有帮助，欢迎推荐给同样有翻译需求的朋友。</string>
     <string name="main_share_prompt_confirm">分享给朋友</string>
@@ -1248,8 +1241,6 @@
     <string name="ocr_lang_issue_btn_keep">保持不变</string>
 
     <!-- 检查更新（GitHub Releases API） -->
-    <string name="update_btn_check">检查更新</string>
-    <string name="update_btn_checking">检查中…</string>
     <string name="update_dialog_title_new">发现新版本</string>
     <string name="update_dialog_title_uptodate">已是最新版本</string>
     <string name="update_dialog_title_failed">检查失败</string>
