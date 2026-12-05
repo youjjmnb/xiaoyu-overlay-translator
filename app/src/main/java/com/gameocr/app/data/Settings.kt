@@ -59,7 +59,9 @@ data class Settings(
     val hideOcrNoTextHint: Boolean = false,
     val batchCumulativeCompletionTimeEnabled: Boolean = false,
     val shareEntireScreen: Boolean = false,
-    val translationContextMode: TranslationContextMode = TranslationContextMode.FAST_PER_SEGMENT,
+    // 小鱼 fast14：默认整页上下文——OpenAI 兼容类引擎（含 B站）在普通悬浮球流程下
+    // 默认走结构化整屏单请求（引擎内已有失败回退逐段）；不支持上下文的引擎仍自动回 FAST。
+    val translationContextMode: TranslationContextMode = TranslationContextMode.PAGE_CONTEXT,
     val ocrRedBoxModeEnabled: Boolean = false,
     val ocrRedBoxShowSourceText: Boolean = true,
     val ocrRedBoxShowTranslation: Boolean = false,
@@ -654,7 +656,9 @@ data class TranslationPreset(
     val streamingTranslate: Boolean = true,
     @JsonNames("retryEmptyTranslation")
     val retryFailedTranslation: Boolean = false,
-    val translationContextMode: TranslationContextMode = TranslationContextMode.FAST_PER_SEGMENT,
+    // 小鱼 fast14：默认整页上下文——OpenAI 兼容类引擎（含 B站）在普通悬浮球流程下
+    // 默认走结构化整屏单请求（引擎内已有失败回退逐段）；不支持上下文的引擎仍自动回 FAST。
+    val translationContextMode: TranslationContextMode = TranslationContextMode.PAGE_CONTEXT,
     val ttsEnabled: Boolean = false,
     val ttsProvider: TtsProvider = TtsProvider.SYSTEM,
     val translatorEngine: TranslatorEngine = TranslatorEngine.OPENAI,

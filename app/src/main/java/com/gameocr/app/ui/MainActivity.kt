@@ -138,6 +138,7 @@ private enum class Route {
     Glossary,
     DictionaryLibrary,
     Logs,
+    History,
     LegalNotices,
     GalleryConfirm,
     GalleryTasks,
@@ -219,6 +220,7 @@ private fun AppRoot(
                     routeName = Route.Settings.name
                 },
                 onOpenLogs = { routeName = Route.Logs.name },
+                onOpenHistory = { routeName = Route.History.name },
                 onOpenLegalNotices = { routeName = Route.LegalNotices.name },
                 onOpenOnboarding = {
                     val decision = FloatingTourRerunPolicy.onHelpOpened()
@@ -281,6 +283,7 @@ private fun AppRoot(
                 onBack = { routeName = Route.Settings.name }
             )
             Route.Logs -> LogScreen(onBack = { routeName = Route.Main.name })
+            Route.History -> TranslationHistoryScreen(onBack = { routeName = Route.Main.name })
             Route.LegalNotices -> LegalNoticesScreen(onBack = { routeName = Route.Main.name })
             Route.GalleryConfirm -> GalleryTranslationConfirmScreen(
                 selectedUris = selectedGalleryUris,

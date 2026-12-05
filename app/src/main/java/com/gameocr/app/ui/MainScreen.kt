@@ -54,6 +54,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -199,6 +200,7 @@ fun MainScreen(
     onOpenSettings: () -> Unit,
     onOpenPresetSettings: () -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenLegalNotices: () -> Unit,
     onOpenOnboarding: () -> Unit,
     onGalleryImport: (GalleryImportSource, List<String>) -> Unit,
@@ -1011,6 +1013,17 @@ fun MainScreen(
             // 自启动没有公开 API 可探测，始终保留箭头可点。
             // 小鱼 fast12：分页——工具页（系统兼容引导；区域卡上游已注释禁用，保持原样不复活）
             if (xiaoyuMainTab == 1) {
+            // 小鱼 fast14：翻译历史入口（挖矿第 3 优先）
+            ActionCard(title = "记录", listStyle = true) {
+                HomeListRow(
+                    icon = Icons.Outlined.History,
+                    title = "翻译历史",
+                    subtitle = "最近 200 条整页翻译，可搜索、复制",
+                    trailing = HomeRowTrailing.Chevron,
+                    onClickLabel = "打开翻译历史",
+                    onClick = onOpenHistory,
+                )
+            }
             ActionCard(title = stringResource(R.string.main_section_rom_guide), listStyle = true) {
                 HomeListRow(
                     icon = Icons.Outlined.PowerSettingsNew,

@@ -3904,6 +3904,7 @@ fun SettingsScreen(
                                 openAiProvider = OpenAiProvider.BILIBILI
                                 mergeAdjacent = true
                                 mergeStrength = com.gameocr.app.data.MergeStrength.AGGRESSIVE
+                                translationContextMode = TranslationContextMode.PAGE_CONTEXT
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {

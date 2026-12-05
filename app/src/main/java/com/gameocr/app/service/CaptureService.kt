@@ -66,6 +66,8 @@ import com.gameocr.app.capture.mapOverlayBoundsToCapture
 import com.gameocr.app.capture.shouldHideFloatingButtonForCapture
 import com.gameocr.app.shizuku.ShizukuCapabilities
 import com.gameocr.app.data.LogRepository
+import com.gameocr.app.data.TranslationHistoryRepository
+import com.gameocr.app.data.usesBilibiliTranslation
 import com.gameocr.app.data.LoopTriggerMode
 import com.gameocr.app.data.CaptureContentOrientation
 import com.gameocr.app.data.LoopTextRegionMode
@@ -305,6 +307,8 @@ class CaptureService : Service() {
     @Inject lateinit var shizukuCapabilities: ShizukuCapabilities
     @Inject lateinit var rootShell: com.gameocr.app.capture.RootShell
     @Inject lateinit var logRepository: LogRepository
+    // 小鱼 fast14：整页翻译持久历史
+    @Inject lateinit var translationHistoryRepository: TranslationHistoryRepository
     @Inject lateinit var performanceDiagnostics: RuntimePerformanceDiagnostics
     // 端侧 LLM 翻译共享层。设置里切走 LOCAL_* 引擎或 Service 销毁时主动 unload 释放 ~500 MB 内存。
     @Inject lateinit var llamaEngineHolder: com.gameocr.app.llm.LlamaEngineHolder
@@ -4967,6 +4971,25 @@ class CaptureService : Service() {
                     historySession = pagePlan.historySession,
                     diagId = diagId,
                 )
+                // 小鱼 fast14：整页翻译完成落一条持久历史（主页「工具 → 翻译历史」可查）
+                if (successfulUnitTranslations.isNotEmpty()) {
+                    val orderedIndexes = successfulUnitTranslations.keys.sorted()
+                    translationHistoryRepository.record(
+                        sourceLang = contextualSettings.sourceLang,
+                        targetLang = contextualSettings.targetLang,
+                        engineName = if (contextualSettings.usesBilibiliTranslation()) {
+                            "B站翻译"
+                        } else {
+                            contextualSettings.translatorEngine.name
+                        },
+                        sourceText = orderedIndexes.joinToString("\n") {
+                            translationUnits[it].sourceText
+                        },
+                        translatedText = orderedIndexes.joinToString("\n") {
+                            successfulUnitTranslations.getValue(it)
+                        },
+                    )
+                }
                 completed = true
             } finally {
                 onFinished(completed)
