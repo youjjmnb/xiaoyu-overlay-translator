@@ -529,8 +529,7 @@ fun SettingsScreen(
     var sourceLang by remember { mutableStateOf("auto") }
     var translatorEngine by remember { mutableStateOf(TranslatorEngine.OPENAI) }
     var openAiProvider by remember { mutableStateOf(OpenAiProvider.CUSTOM) }
-    // 小鱼 fast12：冷门分区默认折叠（点标题展开）；仅内存状态，不持久化
-    var xiaoyuExpandedSections by remember { mutableStateOf(setOf<String>()) }
+    // 小鱼 fast19：折叠状态直读 ViewModel（本地变量——哪怕委托给 ViewModel——仍会被巨型 lambda 捕获占名额）
     val bilibiliSelected = translatorEngine == TranslatorEngine.OPENAI &&
         openAiProvider == OpenAiProvider.BILIBILI
     // 端侧 LLM 翻译：状态文本（"已就绪 XX MB" / "未下载" / "下载中 …"）。仅在 LOCAL_* 引擎时显示。
@@ -4945,17 +4944,17 @@ fun SettingsScreen(
 
             item(key = SectionKeys.TTS) {
                 // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
-                if (!xiaoyuExpandedSections.contains(SectionKeys.TTS)) {
+                if (!viewModel.xiaoyuExpandedSectionsState.value.contains(SectionKeys.TTS)) {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_tts),
                         expanded = false,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.TTS },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value + SectionKeys.TTS },
                     )
                 } else {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_tts),
                         expanded = true,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.TTS },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value - SectionKeys.TTS },
                     )
                 SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_TTS) {
                     SectionCard(title = stringResource(R.string.settings_section_tts)) {
@@ -5845,17 +5844,17 @@ fun SettingsScreen(
 
             item(key = SectionKeys.ASR) {
                 // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
-                if (!xiaoyuExpandedSections.contains(SectionKeys.ASR)) {
+                if (!viewModel.xiaoyuExpandedSectionsState.value.contains(SectionKeys.ASR)) {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_asr_title),
                         expanded = false,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.ASR },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value + SectionKeys.ASR },
                     )
                 } else {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_asr_title),
                         expanded = true,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.ASR },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value - SectionKeys.ASR },
                     )
                 SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_ASR) {
                 AsrSettingsSection(
@@ -6222,17 +6221,17 @@ fun SettingsScreen(
             // —— 划词翻译 ——
             item(key = SectionKeys.WORD_SELECT) {
                 // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
-                if (!xiaoyuExpandedSections.contains(SectionKeys.WORD_SELECT)) {
+                if (!viewModel.xiaoyuExpandedSectionsState.value.contains(SectionKeys.WORD_SELECT)) {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_word_select),
                         expanded = false,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.WORD_SELECT },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value + SectionKeys.WORD_SELECT },
                     )
                 } else {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_word_select),
                         expanded = true,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.WORD_SELECT },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value - SectionKeys.WORD_SELECT },
                     )
             SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_WORD_SELECT) {
             SectionCard(title = stringResource(R.string.settings_section_word_select)) {
@@ -6297,17 +6296,17 @@ fun SettingsScreen(
 
             item(key = SectionKeys.CAPTURE_REGION) {
                 // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
-                if (!xiaoyuExpandedSections.contains(SectionKeys.CAPTURE_REGION)) {
+                if (!viewModel.xiaoyuExpandedSectionsState.value.contains(SectionKeys.CAPTURE_REGION)) {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_capture_region),
                         expanded = false,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.CAPTURE_REGION },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value + SectionKeys.CAPTURE_REGION },
                     )
                 } else {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_capture_region),
                         expanded = true,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.CAPTURE_REGION },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value - SectionKeys.CAPTURE_REGION },
                     )
             SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_CAPTURE_REGION) {
             SectionCard(title = stringResource(R.string.settings_section_capture_region)) {
@@ -6642,17 +6641,17 @@ fun SettingsScreen(
 
             item(key = SectionKeys.GESTURES) {
                 // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
-                if (!xiaoyuExpandedSections.contains(SectionKeys.GESTURES)) {
+                if (!viewModel.xiaoyuExpandedSectionsState.value.contains(SectionKeys.GESTURES)) {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.gesture_motion_title),
                         expanded = false,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.GESTURES },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value + SectionKeys.GESTURES },
                     )
                 } else {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.gesture_motion_title),
                         expanded = true,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.GESTURES },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value - SectionKeys.GESTURES },
                     )
                 SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_GESTURES) {
                     GestureSettingsOverview(
@@ -6682,17 +6681,17 @@ fun SettingsScreen(
 
             item(key = SectionKeys.DEVELOPER) {
                 // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
-                if (!xiaoyuExpandedSections.contains(SectionKeys.DEVELOPER)) {
+                if (!viewModel.xiaoyuExpandedSectionsState.value.contains(SectionKeys.DEVELOPER)) {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_developer),
                         expanded = false,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.DEVELOPER },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value + SectionKeys.DEVELOPER },
                     )
                 } else {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_developer),
                         expanded = true,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.DEVELOPER },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value - SectionKeys.DEVELOPER },
                     )
             SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_DEVELOPER) {
             SectionCard(
@@ -6773,17 +6772,17 @@ fun SettingsScreen(
 
             item(key = SectionKeys.NETWORK) {
                 // 小鱼 fast12：冷门分区默认折叠——点标题展开/收起；条目不增删，位置表保持对应
-                if (!xiaoyuExpandedSections.contains(SectionKeys.NETWORK)) {
+                if (!viewModel.xiaoyuExpandedSectionsState.value.contains(SectionKeys.NETWORK)) {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_network),
                         expanded = false,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections + SectionKeys.NETWORK },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value + SectionKeys.NETWORK },
                     )
                 } else {
                     XiaoyuSectionGateRow(
                         title = stringResource(R.string.settings_section_network),
                         expanded = true,
-                        onClick = { xiaoyuExpandedSections = xiaoyuExpandedSections - SectionKeys.NETWORK },
+                        onClick = { viewModel.xiaoyuExpandedSectionsState.value = viewModel.xiaoyuExpandedSectionsState.value - SectionKeys.NETWORK },
                     )
             SettingsSearchTarget(searchTargetRegistry, *SEARCH_TARGET_NETWORK) {
             SectionCard(title = stringResource(R.string.settings_section_network)) {

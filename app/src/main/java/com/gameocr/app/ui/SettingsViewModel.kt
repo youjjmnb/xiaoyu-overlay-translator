@@ -118,6 +118,12 @@ class SettingsViewModel @Inject constructor(
     private val mlKitOcrModules: com.gameocr.app.ocr.MlKitOcrModuleManager,
 ) : ViewModel() {
 
+    // 小鱼 fast18：设置页冷门分区的展开状态（默认全折叠）。放在 ViewModel 是为了不占用
+    // SettingsScreen 巨型 lambda 的捕获名额——该 lambda 在 fast11 时已达 DEX 上限 255，
+    // fast12 加一个本地 remember 状态即溢出到 256 并触发 VerifyError。
+    val xiaoyuExpandedSectionsState =
+        androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
+
     val modelDownloadWorkInfos: Flow<List<WorkInfo>> = modelDownloadManager.workInfos
 
     suspend fun load(): Settings = repo.get()

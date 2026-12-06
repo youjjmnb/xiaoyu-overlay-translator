@@ -257,6 +257,9 @@ object CrashRecorder {
             append("Stacktrace:\n").append(sw.toString())
         }
         File(dir, "${System.currentTimeMillis()}.crash").writeText(content)
+        // 小鱼 fast16 诊断：另存一份永不自动消费的副本，供 MainActivity 在正常 UI 之前展示，
+        // 解决「启动即崩、进不了日志页」时拿不到堆栈的问题。
+        runCatching { File(context.filesDir, "last_crash_full.txt").writeText(content) }
     }
 
     private fun crashDir(context: Context): File =
