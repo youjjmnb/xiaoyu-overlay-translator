@@ -54,6 +54,18 @@ internal data class RuntimeLlmInferenceMetrics(
     val decodeTokensPerSecond: Double?,
 )
 
+/**
+ * 最近一整页翻译的耗时（小鱼 fast20，挖掘第二轮 N4）：与开发性能浮层无关、常开记录，
+ * 供「本页工具」面板展示 OCR / 首字延迟 / 翻译总耗时并给出慢时切换建议。
+ */
+data class LastPageTiming(
+    val ocrMs: Long?,
+    val firstTokenMs: Long?,
+    val translationTotalMs: Long,
+    val engineName: String,
+    val recordedAtMs: Long,
+)
+
 internal data class RuntimeResourceSample(
     val memoryMb: Int,
     val cpuCoreUsage: Float?,
@@ -304,6 +316,30 @@ class RuntimePerformanceDiagnostics @Inject constructor(
     internal val performanceSnapshot: StateFlow<RuntimePerformanceSnapshot> =
         _performanceSnapshot.asStateFlow()
 
+    // 小鱼 fast20：最近一页耗时（常开，不受性能浮层开关影响）。
+    private var lastOcrMs: Long? = null
+    private var pageFirstTokenMs: Long? = null
+    private val _lastPageTiming = MutableStateFlow<LastPageTiming?>(null)
+    val lastPageTiming: StateFlow<LastPageTiming?> = _lastPageTiming.asStateFlow()
+
+    /** 一整页翻译开始时调用：清掉上一页的首字延迟，等待本页第一次推理回填。 */
+    fun beginPageTiming() {
+        synchronized(lock) { pageFirstTokenMs = null }
+    }
+
+    /** 一整页翻译结束时调用：把 OCR / 首字 / 总耗时合成一条最近记录。 */
+    fun recordPageFinished(totalMs: Long, engineName: String) {
+        synchronized(lock) {
+            _lastPageTiming.value = LastPageTiming(
+                ocrMs = lastOcrMs,
+                firstTokenMs = pageFirstTokenMs,
+                translationTotalMs = totalMs.coerceAtLeast(0L),
+                engineName = engineName,
+                recordedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
     internal constructor(
         logRepository: LogRepository,
         resourceSampler: RuntimeResourceSampler,
@@ -409,6 +445,12 @@ class RuntimePerformanceDiagnostics @Inject constructor(
     }
 
     private fun recordResolvedLlmMetrics(metrics: RuntimeLlmInferenceMetrics) {
+        // 小鱼 fast20：首字延迟常开记录（只取本页第一次推理的 prefill），不受浮层开关影响。
+        synchronized(lock) {
+            if (pageFirstTokenMs == null) {
+                metrics.prefillMs?.let { pageFirstTokenMs = it.toLong().coerceAtLeast(0L) }
+            }
+        }
         val next = synchronized(lock) {
             if (!performanceOverlayEnabled) return
             val resource = resourceSampler.sample()
@@ -471,6 +513,10 @@ class RuntimePerformanceDiagnostics @Inject constructor(
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
     ) {
         if (elapsedMs < 0L) return
+        // 小鱼 fast20：OCR 耗时常开记录（最近一次），供最近一页耗时合成。
+        if (stage == RuntimePerformanceStage.OCR) {
+            synchronized(lock) { lastOcrMs = elapsedMs }
+        }
         var performanceUpdate: RuntimePerformanceSnapshot? = null
         val warning = synchronized(lock) {
             if (

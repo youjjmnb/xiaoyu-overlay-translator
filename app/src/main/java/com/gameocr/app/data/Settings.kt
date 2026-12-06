@@ -1093,6 +1093,8 @@ enum class MenuItemId {
     PRESET_SWITCH,
     SETTINGS,
     HOME,
+    /** 小鱼 fast20：本页工具（问屏 / 保存译图 / 本页耗时），打开独立面板 Activity。 */
+    PAGE_TOOLS,
     FULL_SCREEN_SKILL,
     INPUT_TRANSLATE_SKILL,
     GESTURE_SKILL,
@@ -1125,6 +1127,7 @@ object FloatingMenu {
         MenuItemId.PRESET_SWITCH,
         MenuItemId.SETTINGS,
         MenuItemId.HOME,
+        MenuItemId.PAGE_TOOLS,
         MenuItemId.FULL_SCREEN_SKILL,
         MenuItemId.INPUT_TRANSLATE_SKILL,
         MenuItemId.GESTURE_SKILL,

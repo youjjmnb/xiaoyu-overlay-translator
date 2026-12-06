@@ -116,6 +116,12 @@ object MenuItemRegistry {
                 labelRes = R.string.menu_open_main,
                 onTap = callbacks.onOpenMain
             ))
+            MenuItemId.PAGE_TOOLS -> listOf(MenuItem(
+                iconRes = R.drawable.ic_menu_page_tools,
+                bgRes = R.drawable.bg_arc_menu_item,
+                labelRes = R.string.menu_page_tools,
+                onTap = callbacks.onPageTools
+            ))
         }
     }
 
@@ -200,5 +206,6 @@ object MenuItemRegistry {
         val onSwitchToInputTranslate: () -> Unit,
         val onSwitchToGesture: () -> Unit,
         val onSwitchToSpeech: () -> Unit = {},
+        val onPageTools: () -> Unit = {},
     )
 }

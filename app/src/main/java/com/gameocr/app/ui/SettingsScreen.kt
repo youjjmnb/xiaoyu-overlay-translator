@@ -12720,6 +12720,7 @@ private fun menuItemLabel(id: MenuItemId, currentSkill: FloatingSkill): String =
         MenuItemId.PRESET_SWITCH -> stringResource(R.string.settings_arc_menu_item_preset)
         MenuItemId.SETTINGS -> stringResource(R.string.settings_arc_menu_item_settings)
         MenuItemId.HOME -> stringResource(R.string.settings_arc_menu_item_home)
+        MenuItemId.PAGE_TOOLS -> stringResource(R.string.menu_page_tools)
     // 技能槽：跟弧菜单实际显示一致，文案 = 「切换主球操作 — <切换目标>」。
     // 未来加新 FloatingSkill 值时只需扩展 menuItemIconRes / 这里的 when，无需改文案模板。
 }
@@ -12742,6 +12743,7 @@ private fun menuItemIconRes(id: MenuItemId, currentSkill: FloatingSkill): Int = 
         MenuItemId.PRESET_SWITCH -> R.drawable.ic_menu_preset
         MenuItemId.SETTINGS -> R.drawable.ic_menu_settings
         MenuItemId.HOME -> R.drawable.ic_menu_home
+        MenuItemId.PAGE_TOOLS -> R.drawable.ic_menu_page_tools
     // 技能槽预览要跟实际弧形菜单一致：图标表示“点击后切到的技能”。
 }
 

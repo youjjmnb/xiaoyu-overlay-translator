@@ -82,6 +82,8 @@ class FloatingButtonManager(
     @Volatile var onMenuLanguagePair: () -> Unit = {}
     /** 菜单第三项「返回主应用」回调，由 CaptureService 赋值。 */
     @Volatile var onMenuOpenMainActivity: () -> Unit = {}
+    /** 小鱼 fast20：「本页工具」菜单回调，由 CaptureService 赋值。 */
+    @Volatile var onMenuPageTools: () -> Unit = {}
     @Volatile var onMenuOpenSettings: () -> Unit = {}
     @Volatile var onMenuPresetSwitch: () -> Unit = {}
     /** 吸附边缘开关（用户在 Settings 里可关）。关时松手保持原位 + 不藏半边。 */
@@ -1377,6 +1379,7 @@ class FloatingButtonManager(
             onPresetSwitch = { dismissArcMenu(); onMenuPresetSwitch() },
             onOpenSettings = { dismissArcMenu(); onMenuOpenSettings() },
             onOpenMain = { dismissArcMenu(); onMenuOpenMainActivity() },
+            onPageTools = { dismissArcMenu(); onMenuPageTools() },
         )
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
@@ -1477,6 +1480,7 @@ class FloatingButtonManager(
                 },
                 onSwitchToGesture = { dismissArcMenu(); onSwitchSkill(FloatingSkill.GESTURE) },
                 onSwitchToSpeech = { dismissArcMenu(); onSwitchSkill(FloatingSkill.SPEECH) },
+                onPageTools = { dismissArcMenu(); onMenuPageTools() },
             )
         )
         val pages = MenuItemRegistry.paginate(allItems, pageSize = arcMenuPageSize) { nextIdx ->

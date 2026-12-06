@@ -66,6 +66,7 @@ import com.gameocr.app.capture.mapOverlayBoundsToCapture
 import com.gameocr.app.capture.shouldHideFloatingButtonForCapture
 import com.gameocr.app.shizuku.ShizukuCapabilities
 import com.gameocr.app.data.LogRepository
+import com.gameocr.app.data.LastPageResultStore
 import com.gameocr.app.data.TranslationHistoryRepository
 import com.gameocr.app.data.usesBilibiliTranslation
 import com.gameocr.app.data.LoopTriggerMode
@@ -156,6 +157,7 @@ import com.gameocr.app.overlay.floatingWordDetailsContent
 import com.gameocr.app.overlay.EnglishWordPreview
 import com.gameocr.app.overlay.floatingWordPreviewContent
 import com.gameocr.app.ui.MainActivity
+import com.gameocr.app.ui.PageToolsActivity
 import com.gameocr.app.translate.BatchTranslationProgressState
 import com.gameocr.app.translate.BatchTranslationUpdate
 import com.gameocr.app.translate.PageTranslationGroupingPolicy
@@ -309,6 +311,8 @@ class CaptureService : Service() {
     @Inject lateinit var logRepository: LogRepository
     // 小鱼 fast14：整页翻译持久历史
     @Inject lateinit var translationHistoryRepository: TranslationHistoryRepository
+    // 小鱼 fast20：最近一页结果留存（问屏 / 译图合成）
+    @Inject lateinit var lastPageResultStore: LastPageResultStore
     @Inject lateinit var performanceDiagnostics: RuntimePerformanceDiagnostics
     // 端侧 LLM 翻译共享层。设置里切走 LOCAL_* 引擎或 Service 销毁时主动 unload 释放 ~500 MB 内存。
     @Inject lateinit var llamaEngineHolder: com.gameocr.app.llm.LlamaEngineHolder
@@ -643,6 +647,11 @@ class CaptureService : Service() {
             }
             it.onMenuOpenMainActivity = { startActivity(
                 Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            ) }
+            // 小鱼 fast20：本页工具（问屏 / 保存译图 / 本页耗时）
+            it.onMenuPageTools = { startActivity(
+                Intent(this, PageToolsActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             ) }
             // 主球技能切换：菜单点了「划词翻译 / 全屏翻译」时由 FloatingButtonManager 触发，
@@ -4161,6 +4170,14 @@ class CaptureService : Service() {
                     "preservationMs=$preservationMs visualMs=$visualMs " +
                     "stylesMs=${SystemClock.elapsedRealtime() - stylesStartedAt}",
             )
+            // 小鱼 fast20：回收前把截屏图（降采样副本）+ 块 + 设置快照留给「本页工具」
+            // （AI 问屏用图、保存译后图用块坐标；译文随后在整页完成点补齐）。
+            lastPageResultStore.stashPage(
+                sessionId = diagId,
+                source = workBitmap,
+                blocks = translationBlocks,
+                settings = translationRequestSettings,
+            )
             workBitmap.recycle()
             ensureCurrentSettledPage(settledPageRevision)
             if (translationBlocks.isEmpty()) {
@@ -4896,6 +4913,9 @@ class CaptureService : Service() {
     ) {
         val translationUnits = pagePlan.units
         val contextualSettings = pagePlan.contextualSettings
+        // 小鱼 fast20：本页翻译耗时计量（OCR 在更早阶段已由诊断层常开记录）
+        performanceDiagnostics.beginPageTiming()
+        val pageTimingStartedAt = SystemClock.elapsedRealtime()
         val successfulUnitTranslations = java.util.concurrent.ConcurrentHashMap<Int, String>()
         fun normalizeOutput(text: String): String =
             PageTranslationPresentationTextPolicy.normalize(pagePlan.presentation, text)
@@ -4990,9 +5010,31 @@ class CaptureService : Service() {
                         },
                     )
                 }
+                // 小鱼 fast20：把本页译文按块号补给「本页工具」的留存结果（译图合成用）。
+                // 合并单元的整段译文挂在主块号上，其余块留空（合成图上不画）。
+                if (successfulUnitTranslations.isNotEmpty() && diagId != null) {
+                    val byBlock = HashMap<Int, String>()
+                    successfulUnitTranslations.forEach { (index, text) ->
+                        translationUnits.getOrNull(index)?.let { unit ->
+                            byBlock[unit.blockIndex] = text
+                        }
+                    }
+                    if (byBlock.isNotEmpty()) {
+                        lastPageResultStore.updateTranslations(diagId, byBlock)
+                    }
+                }
                 completed = true
             } finally {
                 onFinished(completed)
+                // 小鱼 fast20：最近一页耗时合成（OCR / 首字 / 翻译总耗时）供本页工具展示
+                performanceDiagnostics.recordPageFinished(
+                    totalMs = SystemClock.elapsedRealtime() - pageTimingStartedAt,
+                    engineName = if (contextualSettings.usesBilibiliTranslation()) {
+                        "B站翻译"
+                    } else {
+                        contextualSettings.translatorEngine.name
+                    },
+                )
                 finishLoopTranslation(diagId, loopSession)
             }
         }

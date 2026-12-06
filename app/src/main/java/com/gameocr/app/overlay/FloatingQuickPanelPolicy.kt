@@ -9,7 +9,7 @@ internal data class QuickPanelLayout(val width: Int, val sideBySide: Boolean)
 internal object FloatingQuickPanelPolicy {
     val modes = listOf(FloatingSkill.FULL_SCREEN, FloatingSkill.WORD_SELECT, FloatingSkill.LOOP,
         FloatingSkill.INPUT_TRANSLATE, FloatingSkill.GESTURE, FloatingSkill.SPEECH)
-    val actions = listOf(MenuItemId.REGION, MenuItemId.LANGUAGE_PAIR, MenuItemId.PRESET_SWITCH, MenuItemId.SETTINGS)
+    val actions = listOf(MenuItemId.REGION, MenuItemId.LANGUAGE_PAIR, MenuItemId.PRESET_SWITCH, MenuItemId.SETTINGS, MenuItemId.PAGE_TOOLS)
 
     fun usePanel(enabled: Boolean, tourActive: Boolean): Boolean = enabled && !tourActive
 

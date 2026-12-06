@@ -114,6 +114,13 @@
             android:taskAffinity=""
             android:excludeFromRecents="true" />
 
+        <!-- 小鱼 fast20：本页工具面板（AI 问屏 / 保存分享译后图 / 本页耗时），由悬浮球菜单打开。 -->
+        <activity
+            android:name=".ui.PageToolsActivity"
+            android:exported="false"
+            android:label="@string/menu_page_tools"
+            android:theme="@style/Theme.GameOcr" />
+
         <!-- 区域选择 Activity：全屏拉框 -->
         <activity
             android:name=".capture.RegionPickerActivity"

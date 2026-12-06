@@ -133,8 +133,8 @@ android {
         applicationId = "com.gameocr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
-        versionName = "0.4.9"
+        versionCode = 43
+        versionName = "0.4.9-fast20"
 
         // Controlled local-LLM A/B switch. PP remains device-policy selected (6 on the
         // target 8-core phone); TG can be rebuilt as 4 or 6 without source changes.
