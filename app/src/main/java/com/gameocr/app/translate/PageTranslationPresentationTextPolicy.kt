@@ -9,6 +9,8 @@ internal object PageTranslationPresentationTextPolicy {
         text: String,
     ): String = when (presentation) {
         RenderMode.BLOCKS -> text
+        // 小鱼 fast22：双语贴附与原位覆盖同口径——译文原文照排，不做单行化处理。
+        RenderMode.BELOW_BLOCKS -> text
         RenderMode.FLOATING_WINDOW -> FloatingWindowSingleLineTextPolicy.normalize(text)
     }
 
@@ -16,7 +18,7 @@ internal object PageTranslationPresentationTextPolicy {
         presentation: RenderMode,
         frame: DialogueContextFrame?,
     ): DialogueContextFrame? {
-        if (frame == null || presentation == RenderMode.BLOCKS) return frame
+        if (frame == null || presentation != RenderMode.FLOATING_WINDOW) return frame
         return frame.copy(
             items = frame.items.map { item ->
                 item.copy(

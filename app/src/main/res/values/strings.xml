@@ -832,6 +832,7 @@ Project: %2$s</string>
     <string name="settings_translation_block_interaction_copy_button_hint">Long press a translation block to show the system selection handles and copy any range. Tap still closes the translation layer.</string>
     <string name="settings_translation_block_interaction_open_panel_hint">Tap a translation block to open a panel where you can select part of the text or copy the full source or translation.</string>
     <string name="settings_render_banner_chip">Bottom banner</string>
+    <string name="settings_render_below_blocks_chip">Bilingual below</string>
     <string name="settings_render_floating_window_chip">Floating window</string>
     <string name="settings_floating_window_content_label">Floating window content</string>
     <string name="settings_floating_window_content_src_and_dst">Source + translation</string>

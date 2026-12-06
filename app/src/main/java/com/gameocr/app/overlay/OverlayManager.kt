@@ -7,6 +7,10 @@ import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -15,11 +19,13 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spannable
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
 import android.util.TypedValue
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -120,6 +126,10 @@ class OverlayManager(
     @Volatile var ocrDebugShowSourceText: Boolean = true,
     @Volatile var ocrDebugShowTranslation: Boolean = false,
     @Volatile var performanceOverlayEnabled: Boolean = false,
+    /** 小鱼 fast22：双语贴附级联定位开关（RenderMode.BELOW_BLOCKS 时 CaptureService 同步为 true）。 */
+    @Volatile var belowBlocksCascade: Boolean = false,
+    /** 小鱼 fast22：流光效果开关（用户开关 && 块类渲染模式时 CaptureService 同步为 true）。 */
+    @Volatile var auroraShimmerEnabled: Boolean = false,
 ) {
 
     private val wm by lazy { context.getSystemService(Context.WINDOW_SERVICE) as WindowManager }
@@ -139,6 +149,34 @@ class OverlayManager(
     private var latestPerformanceSnapshot = RuntimePerformanceSnapshot()
     // 译文 View 缓存：横排走 TextView，竖排走 VerticalTextView。updateBlockText 会按实际类型分支 setText
     private val blockViews = mutableMapOf<Int, View>()
+
+    // —— 小鱼 fast22：双语贴附级联定位 ——
+    /** 贴附锚点（根坐标）：top = 原文底边 + 2，left = 原文左边（已含 region/offset）。 */
+    private data class CascadeAnchor(val top: Int, val left: Int)
+    private val cascadeAnchors = mutableMapOf<Int, CascadeAnchor>()
+    /** 已定死位置的贴附框 top：阅读顺序上前面的块全部定死后才冻结，冻结后永不移动。 */
+    private val cascadeFrozenTops = mutableMapOf<Int, Int>()
+    /** 收到 FINAL 的块（级联冻结判定与流光移交共用同一份落地登记）。 */
+    private val blockFinalLanded = mutableSetOf<Int>()
+    private var cascadeRelayoutPosted = false
+
+    // —— 小鱼 fast22：流光 ——
+    /** 流光目标：待处理块的原文矩形（根坐标）。 */
+    private data class AuroraTarget(val index: Int, val rect: Rect)
+    private val auroraTargets = mutableListOf<AuroraTarget>()
+    private val auroraStreamedBlocks = mutableSetOf<Int>()
+    private val auroraSkippedBlocks = mutableSetOf<Int>()
+    private var auroraView: AuroraShimmerView? = null
+    private var auroraCurrentIndex: Int? = null
+    private var auroraTargetSinceMs: Long = 0L
+    private var auroraAlpha: Float = 0f
+    private var auroraFadingOut: Boolean = false
+    private var auroraRunning: Boolean = false
+    private var auroraChoreographer: Choreographer? = null
+    private var auroraLastTickMs: Long = 0L
+    private var auroraLastInvalidateMs: Long = 0L
+    private var auroraSweepPhase: Float = 0f
+    private val auroraFrameCallback = Choreographer.FrameCallback { tickAuroraShimmer() }
     private val blockContents = mutableMapOf<Int, TranslationBlockContent>()
     private val blockStreamingUpdateCounts = mutableMapOf<Int, Int>()
     private val blockFrameUpdateCoalescers =
@@ -1204,6 +1242,9 @@ class OverlayManager(
         followBlockOrientations: Boolean = false,
         pixelMaskPatchPipelineEnabled: Boolean = false,
         recognizedSourcePending: Boolean = false,
+        // 小鱼 fast22：仅流式翻译路径（renderBlocks 的等待块）传 true，登记流光待处理块；
+        // 端到端引擎等整批直出路径不登记（译文已落地，没有「正在处理」可言）。
+        trackAuroraShimmer: Boolean = false,
     ) {
         clearBlockResults()
         clearFloatingWindow()
@@ -1404,12 +1445,21 @@ class OverlayManager(
             val textRightOcr = (baseLeft + finalMaxW - regionOffset.x - offsetX).coerceAtMost(screenW)
             val textLeftOcr = b.left  // 译文起点对齐原文左边
 
+            // 小鱼 fast22：双语贴附——横排、非自适应、无旋转的块走级联定位：锚点固定在
+            // 原文正下方，高度不再受下方原文邻居约束（译文框改为彼此排队，见 relayoutBelowCascade）。
+            val cascadeBlock = belowBlocksCascade && !isVertical && adaptiveStyle == null &&
+                presentationRotation == 0
+            val cascadeAnchorTop = (b.bottom + regionOffset.y + 2 + offsetY).coerceAtLeast(0)
             val baseTop = when (placement) {
                 OverlayPlacement.BELOW -> b.bottom + regionOffset.y + 2 + offsetY
                 OverlayPlacement.OVERLAP -> b.top + regionOffset.y + offsetY
                 OverlayPlacement.ABOVE -> b.top + regionOffset.y - (textSizeSp * 3).toInt() - 4 + offsetY
             }
-            val resolvedBaseTop = adaptiveSize?.let { b.top + regionOffset.y + offsetY } ?: baseTop
+            val resolvedBaseTop = if (cascadeBlock) {
+                cascadeAnchorTop
+            } else {
+                adaptiveSize?.let { b.top + regionOffset.y + offsetY } ?: baseTop
+            }
 
             // 下邻：水平有矩形相交 + top 在本块下方。比"中心距离"准。
             val belowNeighborTop = if (avoidCollision) {
@@ -1432,12 +1482,16 @@ class OverlayManager(
                     .filter { it.right > b.left && it.left < b.right && it.bottom <= b.top }
                     .maxOfOrNull { it.bottom + regionOffset.y + offsetY + overlayGapPx } ?: 0
             } else 0
-            val horizontalAvailableHeightPx = when (placement) {
-                OverlayPlacement.ABOVE -> {
-                    b.top + regionOffset.y + offsetY - resolvedBaseTop - overlayGapPx
+            val horizontalAvailableHeightPx = when {
+                // 双语贴附：只受屏幕底边约束，行数按整屏高度放行（框高由级联排队兜底）。
+                cascadeBlock -> screenH - resolvedBaseTop - overlayGapPx
+                else -> when (placement) {
+                    OverlayPlacement.ABOVE -> {
+                        b.top + regionOffset.y + offsetY - resolvedBaseTop - overlayGapPx
+                    }
+                    OverlayPlacement.BELOW,
+                    OverlayPlacement.OVERLAP -> belowBoundaryScreen - resolvedBaseTop - overlayGapPx
                 }
-                OverlayPlacement.BELOW,
-                OverlayPlacement.OVERLAP -> belowBoundaryScreen - resolvedBaseTop - overlayGapPx
             }.coerceAtLeast(lineHeightPx)
 
             var verticalSlotForLayout: VerticalOverlaySlot? = null
@@ -1648,11 +1702,19 @@ class OverlayManager(
                     // 智能 maxWidth：受 (相邻块左边界, 屏幕右边) 双重约束
                     maxWidth = if (presentationQuarterTurn) {
                         logicalW.coerceAtLeast(1)
+                    } else if (cascadeBlock) {
+                        // 双语贴附：宽度以原文宽为底、按译文需要放宽，上限屏幕宽减边距，
+                        // 不受右邻原文约束（演示形态：框可以比原文宽）。
+                        (screenW - baseLeft - 8).coerceAtLeast(120)
                     } else {
                         minOf(collisionMaxW, screenW - baseLeft - 8).coerceAtLeast(120)
                     }
                     if (adaptiveStyle != null) {
                         setPadding(0, 0, 0, 0)
+                    } else if (cascadeBlock) {
+                        // 贴附框：宽至少与原文齐平，高度纯按译文换行（不强制原文高）。
+                        minWidth = logicalW
+                        setPadding(8, 4, 8, 4)
                     } else if (placement == OverlayPlacement.OVERLAP) {
                         minWidth = logicalW
                         minHeight = logicalH
@@ -1724,6 +1786,22 @@ class OverlayManager(
             )
             root.addView(view, lp)
             blockViews[idx] = view
+            if (cascadeBlock) {
+                cascadeAnchors[idx] = CascadeAnchor(top = cascadeAnchorTop, left = baseLeft)
+            }
+            if (trackAuroraShimmer && auroraShimmerEnabled && !isVertical &&
+                presentationRotation == 0
+            ) {
+                registerAuroraTarget(
+                    idx,
+                    Rect(
+                        b.left + regionOffset.x + offsetX,
+                        b.top + regionOffset.y + offsetY,
+                        b.right + regionOffset.x + offsetX,
+                        b.bottom + regionOffset.y + offsetY,
+                    ),
+                )
+            }
             configureTranslationBlockView(idx, view, interactionPlan)
             view.post {
                 val location = IntArray(2)
@@ -1733,6 +1811,13 @@ class OverlayManager(
                         "screenPos=(${location[0]},${location[1]}) measured=${view.width}x${view.height}"
                 )
             }
+        }
+        // 小鱼 fast22：首帧布局拿到真实高度后做首轮级联定位；流光随后启动帧循环。
+        if (cascadeAnchors.isNotEmpty()) {
+            root.post { relayoutBelowCascade() }
+        }
+        if (trackAuroraShimmer && auroraShimmerEnabled && auroraTargets.isNotEmpty()) {
+            root.post { startAuroraShimmer(root) }
         }
         if (sourceEraseLayers.isNotEmpty()) root.background = LayerDrawable(sourceEraseLayers.toTypedArray())
         root.setOnClickListener { clear() }
@@ -1758,6 +1843,226 @@ class OverlayManager(
             .onFailure { VerticalDiagnosticLog.w(it, "${diagPrefix}overlay window add failed host=$host") }
         blocksView = root
         if (addResult.isSuccess) raisePerformanceOverlayAboveTranslation()
+    }
+
+
+    // —— 小鱼 fast22：双语贴附级联定位 ——
+    // 排版规则：块按阅读顺序（锚点 top、left）自上而下排；每框 top = max(自身锚点,
+    // 上一框底边 + 间隔)。译文框之间绝不重叠；允许覆盖后续原文（本模式的固有取舍）。
+    // 逐块流式上屏的稳定性：某块落地（FINAL）且阅读顺序上它前面的块都已定死时，冻结
+    // 它的 top，之后到达的块只往下增补、永不移动已冻结的框；乱序落地的块在前置块
+    // 定死前位置暂定，前置块定死后随级联再校准（至多随前置块高度变化微调）。
+
+    private fun scheduleCascadeRelayout() {
+        if (cascadeRelayoutPosted || cascadeAnchors.isEmpty()) return
+        val root = blocksView ?: return
+        cascadeRelayoutPosted = true
+        root.post {
+            cascadeRelayoutPosted = false
+            relayoutBelowCascade()
+        }
+    }
+
+    private fun relayoutBelowCascade() {
+        if (cascadeAnchors.isEmpty()) return
+        val gapPx = (4 * context.resources.displayMetrics.density).toInt().coerceAtLeast(4)
+        val ordered = cascadeAnchors.entries
+            .sortedWith(compareBy({ it.value.top }, { it.value.left }, { it.key }))
+        var cursorBottom = Int.MIN_VALUE
+        var precedingAllFrozen = true
+        for ((index, anchor) in ordered) {
+            val view = blockViews[index] ?: continue
+            val lp = view.layoutParams as? FrameLayout.LayoutParams ?: continue
+            val height = cascadeViewHeight(view)
+            val frozenTop = cascadeFrozenTops[index]
+            if (frozenTop != null) {
+                if (lp.topMargin != frozenTop) {
+                    lp.topMargin = frozenTop
+                    view.layoutParams = lp
+                }
+                cursorBottom = maxOf(cursorBottom, frozenTop + height)
+                continue
+            }
+            val desired = if (cursorBottom == Int.MIN_VALUE) {
+                anchor.top
+            } else {
+                maxOf(anchor.top, cursorBottom + gapPx)
+            }
+            if (lp.topMargin != desired) {
+                lp.topMargin = desired
+                view.layoutParams = lp
+            }
+            if (precedingAllFrozen && index in blockFinalLanded) {
+                cascadeFrozenTops[index] = desired
+            } else {
+                precedingAllFrozen = false
+            }
+            cursorBottom = desired + height
+        }
+    }
+
+    /** 已布局用真实高度；未布局（首帧前）用与 maxWidth 一致的口径手动量一次。 */
+    private fun cascadeViewHeight(view: View): Int {
+        if (view.height > 0) return view.height
+        val maxW = (view as? TextView)?.maxWidth?.takeIf { it in 1 until Int.MAX_VALUE }
+        val widthSpec = if (maxW != null) {
+            View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST)
+        } else {
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        }
+        view.measure(
+            widthSpec,
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        return view.measuredHeight.coerceAtLeast(1)
+    }
+
+    private fun resetBelowCascadeState() {
+        cascadeAnchors.clear()
+        cascadeFrozenTops.clear()
+        blockFinalLanded.clear()
+        cascadeRelayoutPosted = false
+    }
+
+    // —— 小鱼 fast22：流光 ——
+    // 一页翻译进行中，光带停在「当前正在处理」的原文块上 = 阅读顺序里第一个还没落地的块。
+    // 该块落地后光带淡出、移到下一块；全部落地后淡出并停掉帧循环（省电，不留后台动画）。
+    // 卡死保护：当前块迟迟不落地、后面的块却已开始流式输出（典型是永不回填的微型碎块），
+    // 或当前块停留超过 8 秒，就跳过它往下走，避免光带永远卡死在一块上。
+
+    private fun registerAuroraTarget(index: Int, rect: Rect) {
+        auroraTargets += AuroraTarget(index, rect)
+    }
+
+    private fun startAuroraShimmer(root: FrameLayout) {
+        if (!auroraShimmerEnabled || auroraTargets.isEmpty() || auroraRunning) return
+        val view = AuroraShimmerView(context).apply {
+            isClickable = false
+            isFocusable = false
+            alpha = 0f
+        }
+        auroraView = view
+        root.addView(view, FrameLayout.LayoutParams(1, 1))
+        auroraRunning = true
+        auroraAlpha = 0f
+        auroraFadingOut = false
+        auroraCurrentIndex = null
+        auroraTargetSinceMs = SystemClock.uptimeMillis()
+        auroraLastTickMs = 0L
+        auroraLastInvalidateMs = 0L
+        val choreographer = Choreographer.getInstance()
+        auroraChoreographer = choreographer
+        choreographer.postFrameCallback(auroraFrameCallback)
+    }
+
+    private fun stopAuroraShimmer() {
+        auroraRunning = false
+        auroraChoreographer?.removeFrameCallback(auroraFrameCallback)
+        auroraChoreographer = null
+        auroraView?.let { v -> (v.parent as? View)?.let { parent ->
+            (parent as? FrameLayout)?.removeView(v)
+        } }
+        auroraView = null
+        auroraTargets.clear()
+        auroraStreamedBlocks.clear()
+        auroraSkippedBlocks.clear()
+        auroraCurrentIndex = null
+        auroraAlpha = 0f
+        auroraFadingOut = false
+    }
+
+    private fun auroraDesiredTarget(): AuroraTarget? =
+        auroraTargets
+            .sortedWith(compareBy({ it.rect.top }, { it.rect.left }, { it.index }))
+            .firstOrNull {
+                it.index !in blockFinalLanded && it.index !in auroraSkippedBlocks
+            }
+
+    /** 后面的块已在流式输出、当前块却毫无动静（多半是永不回填的碎块）：跳过当前块。 */
+    private fun skipStalledAuroraTargetFor(streamingIndex: Int) {
+        if (!auroraRunning) return
+        val current = auroraCurrentIndex ?: return
+        if (streamingIndex == current || current in auroraStreamedBlocks) return
+        val order = auroraTargets
+            .sortedWith(compareBy({ it.rect.top }, { it.rect.left }, { it.index }))
+        val currentPos = order.indexOfFirst { it.index == current }
+        val streamingPos = order.indexOfFirst { it.index == streamingIndex }
+        if (currentPos >= 0 && streamingPos > currentPos) {
+            auroraSkippedBlocks += current
+        }
+    }
+
+    private fun tickAuroraShimmer() {
+        if (!auroraRunning) return
+        val choreographer = auroraChoreographer ?: return
+        val view = auroraView ?: run {
+            auroraRunning = false
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        val dtMs = if (auroraLastTickMs == 0L) {
+            16L
+        } else {
+            (now - auroraLastTickMs).coerceIn(0L, 100L)
+        }
+        auroraLastTickMs = now
+        // 卡死保护：当前块停留超时未落地就跳过。
+        val current = auroraCurrentIndex
+        if (current != null && current !in blockFinalLanded &&
+            now - auroraTargetSinceMs > AURORA_STALL_TIMEOUT_MS
+        ) {
+            auroraSkippedBlocks += current
+            auroraCurrentIndex = null
+            auroraFadingOut = true
+        }
+        val desired = auroraDesiredTarget()
+        when {
+            desired == null -> {
+                // 全部落地：淡出后彻底停掉帧循环。
+                auroraFadingOut = true
+                auroraAlpha = (auroraAlpha - dtMs / AURORA_FADE_MS).coerceAtLeast(0f)
+                view.alpha = auroraAlpha * AURORA_MAX_ALPHA
+                if (auroraAlpha <= 0f) {
+                    stopAuroraShimmer()
+                    return
+                }
+            }
+            auroraCurrentIndex != desired.index && !auroraFadingOut -> {
+                // 目标切换：先淡出，落位后再淡入。
+                auroraFadingOut = true
+            }
+            auroraFadingOut -> {
+                auroraAlpha = (auroraAlpha - dtMs / AURORA_FADE_MS).coerceAtLeast(0f)
+                view.alpha = auroraAlpha * AURORA_MAX_ALPHA
+                if (auroraAlpha <= 0f) {
+                    moveAuroraViewTo(view, desired.rect)
+                    auroraCurrentIndex = desired.index
+                    auroraTargetSinceMs = now
+                    auroraFadingOut = false
+                }
+            }
+            else -> {
+                auroraAlpha = (auroraAlpha + dtMs / AURORA_FADE_MS).coerceAtMost(1f)
+                view.alpha = auroraAlpha * AURORA_MAX_ALPHA
+            }
+        }
+        // 光带流动：相位持续推进，重绘节流到约 30fps。
+        auroraSweepPhase = (auroraSweepPhase + dtMs / AURORA_SWEEP_PERIOD_MS) % 1f
+        if (now - auroraLastInvalidateMs >= AURORA_FRAME_INTERVAL_MS) {
+            auroraLastInvalidateMs = now
+            view.sweepPhase = auroraSweepPhase
+            view.invalidate()
+        }
+        choreographer.postFrameCallback(auroraFrameCallback)
+    }
+
+    private fun moveAuroraViewTo(view: AuroraShimmerView, rect: Rect) {
+        val lp = view.layoutParams as? FrameLayout.LayoutParams ?: return
+        lp.width = rect.width().coerceAtLeast(1)
+        lp.height = rect.height().coerceAtLeast(1)
+        lp.leftMargin = rect.left
+        lp.topMargin = rect.top
+        view.layoutParams = lp
     }
 
     private fun showBlocksInActionModeDialog(
@@ -2398,6 +2703,17 @@ class OverlayManager(
             else -> { /* 找不到 view 静默忽略，避免清屏 race condition 抛 NPE */ }
         }
         updateTranslationBlockActionState(index)
+        // 小鱼 fast22：落地/流式登记——级联冻结、流光移交都以这里为准（单漏斗）。
+        if (phase == AdaptiveTextLayoutPhase.FINAL) {
+            blockFinalLanded += index
+        }
+        if (phase == AdaptiveTextLayoutPhase.STREAMING) {
+            auroraStreamedBlocks += index
+            skipStalledAuroraTargetFor(index)
+        }
+        if (cascadeAnchors.isNotEmpty()) {
+            scheduleCascadeRelayout()
+        }
     }
 
     /** 贴字框必须手动关闭后循环才能继续；常驻悬浮窗口不属于阻塞结果。 */
@@ -2419,6 +2735,9 @@ class OverlayManager(
     }
 
     private fun clearBlockResults() {
+        // 小鱼 fast22：新一批块上屏前，先把级联与流光状态清干净（帧循环一并停掉）。
+        stopAuroraShimmer()
+        resetBelowCascadeState()
         dismissError()
         clearBubblePatches(restoreFallback = false)
         val dialog = blocksDialog
@@ -2615,3 +2934,49 @@ internal fun cutoutModeLogLabel(mode: Int?): String = mode?.toString() ?: "unsup
 
 /** Within this distance of the end the reader counts as at the bottom and follows new speech. */
 private const val SPEECH_BOTTOM_SLOP_DP = 24
+
+/** 小鱼 fast22：流光淡入/淡出时长（毫秒，浮点便于按帧增量计算）。 */
+private const val AURORA_FADE_MS = 160f
+/** 小鱼 fast22：流光整体不透明度上限（光带本身已带 alpha，这里再压一层避免抢眼）。 */
+private const val AURORA_MAX_ALPHA = 0.9f
+/** 小鱼 fast22：光带扫过一遍的周期（毫秒）。 */
+private const val AURORA_SWEEP_PERIOD_MS = 1700f
+/** 小鱼 fast22：流光重绘节流（约 30fps）。 */
+private const val AURORA_FRAME_INTERVAL_MS = 33L
+/** 小鱼 fast22：当前块停留超过此时长未落地，视为卡死并跳过（毫秒）。 */
+private const val AURORA_STALL_TIMEOUT_MS = 8000L
+
+/**
+ * 小鱼 fast22：流光光带——蓝→紫→粉的极光渐变带，斜向扫过当前正在处理的原文块。
+ * 只负责绘制：相位由 OverlayManager 的 Choreographer 帧循环推进（约 30fps），
+ * 没有待处理块时帧循环会停掉，本 View 随之移除，不留后台动画。
+ */
+private class AuroraShimmerView(context: Context) : View(context) {
+    /** 光带扫过相位 0..1，由 OverlayManager 帧循环写入。 */
+    var sweepPhase: Float = 0f
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cornerRadiusPx = 8f * context.resources.displayMetrics.density
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val bandW = w * 1.25f + h
+        val startX = -bandW + sweepPhase * (w + bandW)
+        paint.shader = LinearGradient(
+            startX, 0f, startX + bandW, h * 0.4f,
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.argb(120, 110, 195, 255),
+                Color.argb(150, 167, 139, 250),
+                Color.argb(120, 249, 168, 212),
+                Color.TRANSPARENT,
+            ),
+            floatArrayOf(0f, 0.3f, 0.52f, 0.74f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(0f, 0f, w, h, cornerRadiusPx, cornerRadiusPx, paint)
+    }
+}

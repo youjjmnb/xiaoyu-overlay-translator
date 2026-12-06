@@ -127,6 +127,16 @@ class PageToolsViewModel @Inject constructor(
         }
     }
 
+    /** 流光效果开关（小鱼 fast22）：写回全局设置并刷新本页快照。 */
+    fun setAuroraShimmerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                settingsRepository.update { it.copy(auroraShimmerEnabled = enabled) }
+            }
+            refreshSettings()
+        }
+    }
+
     /** 节点直取三态切换（小鱼 fast21）：写回全局设置并刷新本页快照。 */
     fun setNodeDirectMode(mode: NodeDirectMode) {
         viewModelScope.launch {

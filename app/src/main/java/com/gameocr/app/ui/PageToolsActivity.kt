@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -248,6 +250,41 @@ private fun PageToolsScreen(
                                 "开启路径：系统设置 → 无障碍 → 已安装的应用 → 屏译。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+
+            // —— 流光效果（fast22）——
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("流光效果", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "翻译进行中，当前正在处理的那段原文上会有一道蓝紫粉的极光光带缓缓扫过；" +
+                            "那段译文一落地，光带就淡出、移到下一段；整页翻完自动停，不费电。" +
+                            "原位覆盖和双语贴附两种模式都有效。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (settings?.auroraShimmerEnabled == true) "已开启" else "已关闭",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Switch(
+                            checked = settings?.auroraShimmerEnabled == true,
+                            onCheckedChange = { viewModel.setAuroraShimmerEnabled(it) },
                         )
                     }
                 }

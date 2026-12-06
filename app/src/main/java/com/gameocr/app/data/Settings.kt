@@ -66,6 +66,10 @@ data class Settings(
     // 点悬浮球时先读当前窗口无障碍节点文本，达标就跳过截屏+OCR 直接翻译；
     // 不达标（游戏/图片页/节点无文本）自动回落原截屏 OCR 管线。开关在本页工具页，不进预设。
     val nodeDirectMode: NodeDirectMode = NodeDirectMode.AUTO,
+    // 小鱼 fast22：流光效果开关（默认开）。原位覆盖 / 双语贴附翻译进行中时，当前正在
+    // 处理的原文块上叠加蓝→紫→粉极光渐变光带流动，该块译文落地后淡出并移交下一块，
+    // 全部完成动画自动停。开关在本页工具页，不进预设。
+    val auroraShimmerEnabled: Boolean = true,
     val ocrRedBoxModeEnabled: Boolean = false,
     val ocrRedBoxShowSourceText: Boolean = true,
     val ocrRedBoxShowTranslation: Boolean = false,
@@ -1862,6 +1866,12 @@ data class PreprocessOptions(
 enum class RenderMode {
     /** 译文紧贴每段原文下方（按 OCR boundingBox）。 */
     BLOCKS,
+    /**
+     * 小鱼 fast22：双语贴附——原文保留不动，译文装在圆角框里紧贴每段原文正下方，
+     * 自上而下级联排队（译文框之间绝不重叠，允许覆盖后续原文）。密集页不再把译文
+     * 塞回原框，避免溢出叠字；与 [BLOCKS] 共用同一条块渲染管线，只是定位改为级联。
+     */
+    BELOW_BLOCKS,
     /** 可拖拽 / 可缩放的悬浮窗口，列出所有原文 → 译文。0.3.x 之前叫 BANNER（屏幕底部整条横幅）。 */
     FLOATING_WINDOW
 }

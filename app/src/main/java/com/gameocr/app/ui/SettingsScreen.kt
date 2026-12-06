@@ -349,6 +349,8 @@ private fun SettingsSearchTarget(
 
 internal fun adjacentBoxMergeAvailableIn(renderMode: RenderMode): Boolean = when (renderMode) {
     RenderMode.BLOCKS,
+    // 小鱼 fast22：双语贴附与原位覆盖同一条块管线，合并相邻同样可用。
+    RenderMode.BELOW_BLOCKS,
     RenderMode.FLOATING_WINDOW -> true
 }
 
@@ -366,7 +368,7 @@ internal fun displayedMergeStrength(
     renderMode: RenderMode,
     stored: com.gameocr.app.data.MergeStrength,
 ): com.gameocr.app.data.MergeStrength =
-    if (renderMode == RenderMode.BLOCKS && stored == com.gameocr.app.data.MergeStrength.ALL) {
+    if (renderMode != RenderMode.FLOATING_WINDOW && stored == com.gameocr.app.data.MergeStrength.ALL) {
         com.gameocr.app.data.MergeStrength.STANDARD
     } else {
         stored
@@ -3910,16 +3912,20 @@ fun SettingsScreen(
                             Text("一键推荐配置（小鱼调好的一套）")
                         }
                         Text(
-                            text = "显示方式：原位覆盖是把译文盖回原文位置；悬浮面板是把译文列成清单，长文章更清楚。选好记得点保存。",
+                            text = "显示方式：原位覆盖是把译文盖回原文位置；双语贴附是原文不动、译文贴在每段原文下面，密集页面不叠字；悬浮面板是把译文列成清单，长文章更清楚。选好记得点保存。",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (renderMode == RenderMode.BLOCKS) {
-                                Button(onClick = { renderMode = RenderMode.BLOCKS }) { Text("✓ 原位覆盖") }
-                                OutlinedButton(onClick = { renderMode = RenderMode.FLOATING_WINDOW }) { Text("悬浮面板") }
-                            } else {
-                                OutlinedButton(onClick = { renderMode = RenderMode.BLOCKS }) { Text("原位覆盖") }
-                                Button(onClick = { renderMode = RenderMode.FLOATING_WINDOW }) { Text("✓ 悬浮面板") }
+                            listOf(
+                                RenderMode.BLOCKS to "原位覆盖",
+                                RenderMode.BELOW_BLOCKS to "双语贴附",
+                                RenderMode.FLOATING_WINDOW to "悬浮面板",
+                            ).forEach { (mode, label) ->
+                                if (renderMode == mode) {
+                                    Button(onClick = { renderMode = mode }) { Text("✓ $label") }
+                                } else {
+                                    OutlinedButton(onClick = { renderMode = mode }) { Text(label) }
+                                }
                             }
                         }
                         Text(
@@ -5939,6 +5945,8 @@ fun SettingsScreen(
                     )
                     val renderModeOptions = listOf(
                         RenderMode.BLOCKS to R.string.settings_render_blocks_chip,
+                        // 小鱼 fast22：双语贴附（原文不动、译文贴在每段原文下方级联排队）。
+                        RenderMode.BELOW_BLOCKS to R.string.settings_render_below_blocks_chip,
                         RenderMode.FLOATING_WINDOW to R.string.settings_render_floating_window_chip,
                     )
                     SettingsChoiceRow(modifier = Modifier.fillMaxWidth()) {
@@ -6021,7 +6029,7 @@ fun SettingsScreen(
                     }
                 }
 
-                if (renderMode == RenderMode.BLOCKS) {
+                if (renderMode == RenderMode.BLOCKS || renderMode == RenderMode.BELOW_BLOCKS) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

@@ -973,7 +973,9 @@ class CaptureService : Service() {
             )
             mainScope.async { overlay?.showLoadingHint() }.await()
             when (settings.renderMode) {
-                RenderMode.BLOCKS -> renderBlocks(
+                RenderMode.BLOCKS,
+                // 小鱼 fast22：双语贴附与原位覆盖共用 renderBlocks 管线（级联定位在 Overlay 层）。
+                RenderMode.BELOW_BLOCKS -> renderBlocks(
                     blocks,
                     settings,
                     TextOrientation.HORIZONTAL_LTR,
@@ -2859,7 +2861,8 @@ class CaptureService : Service() {
                 diagId,
                 retainedStyles,
             )
-            settings.renderMode == RenderMode.BLOCKS ->
+            settings.renderMode == RenderMode.BLOCKS ||
+                settings.renderMode == RenderMode.BELOW_BLOCKS ->
                 renderBlocks(
                     sourcePreservationPlan.retainedBlocks,
                     settings,
@@ -4344,7 +4347,8 @@ class CaptureService : Service() {
                     adaptiveStyles,
                     delayedMaskRenderSession,
                 )
-                settings.renderMode == RenderMode.BLOCKS ->
+                settings.renderMode == RenderMode.BLOCKS ||
+                    settings.renderMode == RenderMode.BELOW_BLOCKS ->
                     renderBlocks(
                         translationBlocks,
                         translationRequestSettings,
@@ -4490,7 +4494,8 @@ class CaptureService : Service() {
                     followBlockOrientations = translationOutput.followRecognition,
                 )
             }
-            settings.renderMode == RenderMode.BLOCKS -> withContext(Dispatchers.Main) {
+            settings.renderMode == RenderMode.BLOCKS ||
+                settings.renderMode == RenderMode.BELOW_BLOCKS -> withContext(Dispatchers.Main) {
                 overlay?.showBlocks(
                     items,
                     outputOrientation,
@@ -4538,6 +4543,8 @@ class CaptureService : Service() {
         )
         val historySession = when (presentation) {
             RenderMode.BLOCKS -> dialogueHistorySession
+            // 小鱼 fast22：双语贴附与原位覆盖共用同一份上下文历史。
+            RenderMode.BELOW_BLOCKS -> dialogueHistorySession
             RenderMode.FLOATING_WINDOW -> floatingDialogueHistorySession
         }
         val effectiveContextMode = DialogueTranslationContextPolicy.effectiveMode(settings)
@@ -4862,6 +4869,7 @@ class CaptureService : Service() {
                     followBlockOrientations = followBlockOrientations,
                     pixelMaskPatchPipelineEnabled = delayedMaskRenderSession != null,
                     recognizedSourcePending = showRecognizedSource,
+                    trackAuroraShimmer = true,
                 )
                 if (showRecognizedSource) {
                     overlay?.showShapeAwareBubblePatches(
@@ -6250,6 +6258,11 @@ class CaptureService : Service() {
                 alpha = effectiveOverlaySettings.overlayAlpha
                 regionOffset = Point(displayOrigin.x, displayOrigin.y)
                 placement = effectiveOverlaySettings.overlayPlacement
+                // 小鱼 fast22：双语贴附级联定位开关 + 流光开关（仅块类模式生效）同步给覆盖层。
+                belowBlocksCascade = settings.renderMode == RenderMode.BELOW_BLOCKS
+                auroraShimmerEnabled = settings.auroraShimmerEnabled &&
+                    (settings.renderMode == RenderMode.BLOCKS ||
+                        settings.renderMode == RenderMode.BELOW_BLOCKS)
                 offsetX = effectiveOverlaySettings.overlayOffsetX
                 offsetY = effectiveOverlaySettings.overlayOffsetY
                 theme = effectiveOverlaySettings.overlayTheme
