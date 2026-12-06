@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.gameocr.app.data.LastPageResultStore
 import com.gameocr.app.data.Settings
 import com.gameocr.app.data.SettingsRepository
+import com.gameocr.app.data.NodeDirectMode
 import com.gameocr.app.data.TranslatorEngine
 import com.gameocr.app.data.usesBilibiliTranslation
 import com.gameocr.app.overlay.TranslatedPageImageComposer
@@ -123,6 +124,16 @@ class PageToolsViewModel @Inject constructor(
                     error = message,
                 )
             }
+        }
+    }
+
+    /** 节点直取三态切换（小鱼 fast21）：写回全局设置并刷新本页快照。 */
+    fun setNodeDirectMode(mode: NodeDirectMode) {
+        viewModelScope.launch {
+            runCatching {
+                settingsRepository.update { it.copy(nodeDirectMode = mode) }
+            }
+            refreshSettings()
         }
     }
 

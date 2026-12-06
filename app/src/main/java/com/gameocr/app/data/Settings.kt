@@ -62,6 +62,10 @@ data class Settings(
     // 小鱼 fast14：默认整页上下文——OpenAI 兼容类引擎（含 B站）在普通悬浮球流程下
     // 默认走结构化整屏单请求（引擎内已有失败回退逐段）；不支持上下文的引擎仍自动回 FAST。
     val translationContextMode: TranslationContextMode = TranslationContextMode.PAGE_CONTEXT,
+    // 小鱼 fast21：无障碍节点直取三态（AUTO 自动 / PREFER 优先 / OFF 关），默认自动。
+    // 点悬浮球时先读当前窗口无障碍节点文本，达标就跳过截屏+OCR 直接翻译；
+    // 不达标（游戏/图片页/节点无文本）自动回落原截屏 OCR 管线。开关在本页工具页，不进预设。
+    val nodeDirectMode: NodeDirectMode = NodeDirectMode.AUTO,
     val ocrRedBoxModeEnabled: Boolean = false,
     val ocrRedBoxShowSourceText: Boolean = true,
     val ocrRedBoxShowTranslation: Boolean = false,
@@ -1398,6 +1402,18 @@ object MangaOcrModelPolicy {
             ),
         )
     }
+}
+
+@Serializable
+enum class NodeDirectMode {
+    /** 节点优先：达到标准阈值（≥3 个有效文本节点且总字数 ≥16）才直取，否则回落 OCR。 */
+    AUTO,
+
+    /** 更低门槛：有 1 个像样的文本节点（总字数 ≥6）就直取。 */
+    PREFER,
+
+    /** 从不直取，始终走截屏 + OCR。 */
+    OFF,
 }
 
 @Serializable

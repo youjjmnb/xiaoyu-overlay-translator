@@ -123,6 +123,11 @@ class GameOcrAccessibilityService : AccessibilityService() {
     companion object {
         private const val COMBO_HOLD_MS = 300L
 
+        // 节点直取遍历上限：防病态节点树（深层 WebView/列表）把主线程卡住。
+        private const val MAX_NODE_DEPTH = 64
+        private const val MAX_VISITED_NODES = 3000
+        private const val MAX_TEXT_NODES = 400
+
         @Volatile
         private var connectedInstance: GameOcrAccessibilityService? = null
         private val connection = MutableStateFlow(false)
@@ -144,6 +149,14 @@ class GameOcrAccessibilityService : AccessibilityService() {
             connectedInstance?.captureFocusedInputInternal()
                 ?: FocusedInputCaptureResult.Error(FocusedInputReadError.SERVICE_UNAVAILABLE)
 
+        /**
+         * 节点直取（小鱼 fast21）：抓当前活动窗口的可见文本节点。
+         * 服务未连接 / 当前窗口是本应用自身时返回 null，调用方回落截屏 OCR。
+         * 必须在主线程调用（节点 API 的线程约束与 withFocusedNode 一致）。
+         */
+        fun captureWindowTextNodes(): WindowTextSnapshot? =
+            connectedInstance?.captureWindowTextNodesInternal()
+
         fun replaceFocusedInput(
             original: FocusedInputDescriptor,
             replacement: String,
@@ -157,6 +170,87 @@ class GameOcrAccessibilityService : AccessibilityService() {
         ): Boolean = connectedInstance
             ?.verifyFocusedInputInternal(original, expectedText)
             ?: false
+    }
+
+    /**
+     * 遍历当前活动窗口节点树，摘出带文本的可见节点。
+     * 安全边界：跳过密码节点（isPassword）与可编辑节点（输入框内容可能是卡号/口令等
+     * 用户输入，不属于「屏幕内容翻译」的对象）；跳过本应用自身窗口。
+     * 摘出的文本只经返回值交给 CaptureService 送既有翻译管线，这里不落盘、不上报。
+     */
+    private fun captureWindowTextNodesInternal(): WindowTextSnapshot? {
+        check(Looper.myLooper() == Looper.getMainLooper()) {
+            "Window text capture must run on the main thread"
+        }
+        val root = rootInActiveWindow ?: return null
+        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        try {
+            val rootPackage = root.packageName?.toString().orEmpty()
+            if (rootPackage == packageName) return null
+            val rootBounds = Rect().also(root::getBoundsInScreen)
+            val candidates = ArrayList<WindowTextNode>()
+            var visited = 0
+            stack.addLast(root to 0)
+            while (stack.isNotEmpty()) {
+                val (node, depth) = stack.removeLast()
+                visited++
+                try {
+                    val text = node.text?.toString()?.trim().orEmpty()
+                    if (
+                        text.isNotEmpty() &&
+                        node.isVisibleToUser &&
+                        !node.isPassword &&
+                        !node.isEditable
+                    ) {
+                        val bounds = Rect().also(node::getBoundsInScreen)
+                        if (
+                            bounds.width() > 0 && bounds.height() > 0 &&
+                            Rect.intersects(bounds, rootBounds)
+                        ) {
+                            candidates += WindowTextNode(text = text, bounds = bounds)
+                        }
+                    }
+                    if (depth < MAX_NODE_DEPTH && visited < MAX_VISITED_NODES) {
+                        for (i in 0 until node.childCount) {
+                            val child = try {
+                                node.getChild(i)
+                            } catch (t: Throwable) {
+                                null // 节点已失效（页面正切换），跳过该子树
+                            } ?: continue
+                            stack.addLast(child to depth + 1)
+                        }
+                    }
+                } finally {
+                    if (node !== root) recycleCompat(node)
+                }
+            }
+            return WindowTextSnapshot(
+                packageName = rootPackage.takeIf { it.isNotEmpty() },
+                nodes = dedupeWindowTextNodes(candidates).take(MAX_TEXT_NODES),
+            )
+        } finally {
+            while (stack.isNotEmpty()) {
+                val (leftover, _) = stack.removeLast()
+                if (leftover !== root) recycleCompat(leftover)
+            }
+            recycleCompat(root)
+        }
+    }
+
+    /**
+     * 去掉容器回声：父节点 text 常与某个后代完全相同（容器把子文本拼了一遍），
+     * 同文且 bounds 严格包含后代的父节点丢弃，只留最内层；同文同框的精确重复只留一条。
+     */
+    private fun dedupeWindowTextNodes(nodes: List<WindowTextNode>): List<WindowTextNode> {
+        val distinct = nodes.distinctBy { it.text to it.bounds }
+        return distinct.filter { candidate ->
+            distinct.none { other ->
+                other !== candidate &&
+                    other.text == candidate.text &&
+                    other.bounds != candidate.bounds &&
+                    candidate.bounds.contains(other.bounds)
+            }
+        }
     }
 
     private fun captureFocusedInputInternal(): FocusedInputCaptureResult = withFocusedNode(

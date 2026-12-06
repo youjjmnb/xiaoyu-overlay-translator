@@ -49,9 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gameocr.app.data.AppLocalePrefs
+import com.gameocr.app.data.NodeDirectMode
 import com.gameocr.app.data.ThemeModePrefs
 import com.gameocr.app.data.TranslatorEngine
+import com.gameocr.app.trigger.GameOcrAccessibilityService
 import com.gameocr.app.ui.theme.GameOcrTheme
+import com.gameocr.app.util.LastPageSource
 import com.gameocr.app.util.RuntimePerformanceValueFormatter
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -76,6 +79,12 @@ class PageToolsActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private fun nodeDirectModeLabel(mode: NodeDirectMode): String = when (mode) {
+    NodeDirectMode.AUTO -> "自动"
+    NodeDirectMode.PREFER -> "优先"
+    NodeDirectMode.OFF -> "关闭"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,6 +157,18 @@ private fun PageToolsScreen(
                             "引擎：${currentTiming.engineName}",
                             style = MaterialTheme.typography.bodyMedium,
                         )
+                        if (currentTiming.source == LastPageSource.NODE_DIRECT) {
+                            Text(
+                                "取文方式：节点直取（取文 ${currentTiming.nodeFetchMs ?: 0}ms · " +
+                                    "${currentTiming.nodeCount ?: 0} 个节点，未走截屏 OCR）",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } else {
+                            Text(
+                                "取文方式：截屏 OCR",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                         Text(
                             "OCR ${RuntimePerformanceValueFormatter.duration(currentTiming.ocrMs)} · " +
                                 "首字 ${RuntimePerformanceValueFormatter.duration(currentTiming.firstTokenMs)} · " +
@@ -174,6 +195,60 @@ private fun PageToolsScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // —— 节点直取（fast21）——
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("节点直取", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "点悬浮球时先读当前窗口的无障碍节点文本：普通 App 能直接拿到原文，" +
+                            "跳过截屏和 OCR，快很多；游戏、图片页节点没文本时自动回落截屏 OCR。" +
+                            "密码框和输入框内容永远跳过，不读不译。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val currentMode = settings?.nodeDirectMode
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NodeDirectMode.entries.forEach { mode ->
+                            if (currentMode == mode) {
+                                Button(onClick = {}) { Text(nodeDirectModeLabel(mode)) }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { viewModel.setNodeDirectMode(mode) },
+                                ) {
+                                    Text(nodeDirectModeLabel(mode))
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        when (currentMode) {
+                            NodeDirectMode.AUTO ->
+                                "自动：≥3 个文本节点且总字数 ≥16 才直取，否则回落 OCR。"
+                            NodeDirectMode.PREFER ->
+                                "优先：有 1 个像样的文本节点就直取，回落更少。"
+                            NodeDirectMode.OFF -> "关闭：始终走截屏 + OCR。"
+                            null -> "设置加载中…"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (!GameOcrAccessibilityService.isConnected()) {
+                        Text(
+                            "无障碍服务未开启：节点直取不可用，会自动回落截屏 OCR。" +
+                                "开启路径：系统设置 → 无障碍 → 已安装的应用 → 屏译。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             }

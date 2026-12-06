@@ -81,6 +81,7 @@ import com.gameocr.app.data.effectiveOverlayRenderSettings
 import com.gameocr.app.data.floatingWindowRenderSettings
 import com.gameocr.app.overlay.FloatingWindowAppearance
 import com.gameocr.app.data.RenderMode
+import com.gameocr.app.data.NodeDirectMode
 import com.gameocr.app.data.Settings
 import com.gameocr.app.data.SettingsRepository
 import com.gameocr.app.data.TranslationPreset
@@ -191,6 +192,7 @@ import com.gameocr.app.trigger.FocusedInputCaptureResult
 import com.gameocr.app.trigger.FocusedInputReadError
 import com.gameocr.app.trigger.FocusedInputReplaceResult
 import com.gameocr.app.trigger.GameOcrAccessibilityService
+import com.gameocr.app.trigger.NodeDirectPolicy
 import com.gameocr.app.tts.TtsEngine
 import com.gameocr.app.util.InferenceTiming
 import com.gameocr.app.util.RuntimePerformanceDiagnostics
@@ -897,12 +899,102 @@ class CaptureService : Service() {
         // captures the frame. The floating button and loading indicator return only
         // after the screenshot bitmap has been acquired.
         scope.launch {
+            // 小鱼 fast21：先试无障碍节点直取（达标就整段跳过截屏+OCR）；
+            // 未接管时原样走下面的截屏流程，用户无感。
+            if (tryNodeDirectCapture()) return@launch
             mainScope.async { overlay?.showLoadingHint() }.await()
             prepareCleanCaptureFrame(hideFloatingButton = true)
             captureOnce(
                 showLoadingAfterScreenshot = true,
                 restoreFloatingButtonAfterScreenshot = true
             )
+        }
+    }
+
+    /**
+     * 节点直取（小鱼 fast21）：点悬浮球时先读当前活动窗口的无障碍节点文本，
+     * 达标就直接送既有翻译管线（引擎/合并/缓存/历史全复用），译文按节点 bounds
+     * 走与 OCR 完全相同的原位覆盖/悬浮面板渲染。返回 true = 已接管本次触发；
+     * false = 不达标/不可用，调用方回落截屏 OCR。
+     *
+     * 不接管的情况：开关关闭、循环模式、设了截屏区域（坐标系不同）、端到端引擎
+     * （有道图片翻译需要截屏图）、红框调试模式、无障碍服务未连接、当前窗口是
+     * 本应用自身、节点文本量不达标（游戏/图片页）。
+     */
+    private suspend fun tryNodeDirectCapture(): Boolean {
+        val settings = try {
+            settingsRepository.get()
+        } catch (t: Throwable) {
+            Timber.w(t, "Node direct: settings load failed; fallback to OCR")
+            return false
+        }
+        if (settings.nodeDirectMode == NodeDirectMode.OFF) return false
+        if (loopMode) return false
+        if (settings.captureRegion?.isValid() == true) return false
+        val routingT = translator as? com.gameocr.app.translate.RoutingTranslator
+        val isEndToEnd = routingT?.isEndToEndFor(settings) ?: translator.isEndToEnd
+        if (isEndToEnd) return false
+        if (
+            DeveloperOcrDebugPolicy.redBoxActive(
+                settings.developerOptionsEnabled,
+                settings.ocrRedBoxModeEnabled,
+            )
+        ) return false
+        if (!captureLock.tryLock()) return false
+        val diagId = captureSequence.incrementAndGet()
+        try {
+            val fetchStartedAt = SystemClock.elapsedRealtime()
+            val snapshot = withContext(Dispatchers.Main.immediate) {
+                GameOcrAccessibilityService.captureWindowTextNodes()
+            } ?: run {
+                logVerticalDiag(diagId, "node direct unavailable (a11y service or foreign window); fallback OCR")
+                return false
+            }
+            val fetchMs = SystemClock.elapsedRealtime() - fetchStartedAt
+            if (!NodeDirectPolicy.qualifies(settings.nodeDirectMode, snapshot.nodes)) {
+                logVerticalDiag(
+                    diagId,
+                    "node direct below threshold pkg=${snapshot.packageName} " +
+                        "nodes=${snapshot.nodes.size} " +
+                        "effective=${NodeDirectPolicy.effectiveNodes(snapshot.nodes).size} " +
+                        "chars=${NodeDirectPolicy.effectiveCharCount(snapshot.nodes)} " +
+                        "mode=${settings.nodeDirectMode.name}; fallback OCR",
+                )
+                return false
+            }
+            val blocks = NodeDirectPolicy.toBlocks(snapshot.nodes)
+            beginTranslationBatch(diagId)
+            applyOverlayConfig(settings, syncFloatingWindowLock = false)
+            performanceDiagnostics.markNodeDirectRoute(fetchMs, blocks.size)
+            logVerticalDiag(
+                diagId,
+                "node direct route pkg=${snapshot.packageName} blocks=${blocks.size} " +
+                    "fetchMs=$fetchMs mode=${settings.nodeDirectMode.name}",
+            )
+            mainScope.async { overlay?.showLoadingHint() }.await()
+            when (settings.renderMode) {
+                RenderMode.BLOCKS -> renderBlocks(
+                    blocks,
+                    settings,
+                    TextOrientation.HORIZONTAL_LTR,
+                    diagId,
+                    emptyList(),
+                    null,
+                )
+                else -> renderFloatingWindow(blocks, settings, diagId)
+            }
+            return true
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            // 直取任何一步失败都不让用户没译文看：记一笔，回落截屏 OCR。
+            // 已激活的翻译批次会被 captureOnce 的 beginTranslationBatch 顶掉，
+            // 残余渲染回调被批次门拦截，不会与 OCR 结果打架。
+            Timber.w(t, "Node direct failed; fallback to OCR")
+            logVerticalDiag(t, diagId, "node direct failed; fallback OCR")
+            return false
+        } finally {
+            captureLock.unlock()
         }
     }
 
@@ -3113,6 +3205,8 @@ class CaptureService : Service() {
                 mainScope.launch { overlay?.showErrorHint(msg) }
                 return
             }
+            // 小鱼 fast21：本页确定走截屏路径，耗时卡来源标记为 OCR（覆盖节点直取的待定标记）。
+            performanceDiagnostics.markOcrRoute()
             ensureCurrentSettledPage(settledPageRevision, recycleOnReject = full)
             // 在拿 settings 之前先 rescale region，免得拿到的是旧屏幕方向的坐标。
             restoreCaptureChromeOnce(showLoading = showLoadingAfterScreenshot)

@@ -64,7 +64,18 @@ data class LastPageTiming(
     val translationTotalMs: Long,
     val engineName: String,
     val recordedAtMs: Long,
+    // 小鱼 fast21：本页取文路径。节点直取时 ocrMs 恒为 null（没跑 OCR），
+    // 取文耗时与节点数单独记，供本页工具耗时卡与 OCR 路径对比。
+    val source: LastPageSource = LastPageSource.OCR,
+    val nodeFetchMs: Long? = null,
+    val nodeCount: Int? = null,
 )
+
+/** 最近一页的取文路径（小鱼 fast21）。 */
+enum class LastPageSource {
+    OCR,
+    NODE_DIRECT,
+}
 
 internal data class RuntimeResourceSample(
     val memoryMb: Int,
@@ -322,6 +333,30 @@ class RuntimePerformanceDiagnostics @Inject constructor(
     private val _lastPageTiming = MutableStateFlow<LastPageTiming?>(null)
     val lastPageTiming: StateFlow<LastPageTiming?> = _lastPageTiming.asStateFlow()
 
+    // 小鱼 fast21：本页取文路径的待定标记，由 CaptureService 在取文阶段写入，
+    // recordPageFinished 合成记录时消费并复位，避免污染下一页。
+    private var pageSource: LastPageSource = LastPageSource.OCR
+    private var pageNodeFetchMs: Long? = null
+    private var pageNodeCount: Int? = null
+
+    /** 本页走了无障碍节点直取：记下取文耗时与节点数。 */
+    fun markNodeDirectRoute(fetchMs: Long, nodeCount: Int) {
+        synchronized(lock) {
+            pageSource = LastPageSource.NODE_DIRECT
+            pageNodeFetchMs = fetchMs
+            pageNodeCount = nodeCount
+        }
+    }
+
+    /** 本页走了截屏 OCR（captureOnce 拿到截屏图后调用，覆盖任何上一页的残留标记）。 */
+    fun markOcrRoute() {
+        synchronized(lock) {
+            pageSource = LastPageSource.OCR
+            pageNodeFetchMs = null
+            pageNodeCount = null
+        }
+    }
+
     /** 一整页翻译开始时调用：清掉上一页的首字延迟，等待本页第一次推理回填。 */
     fun beginPageTiming() {
         synchronized(lock) { pageFirstTokenMs = null }
@@ -330,13 +365,21 @@ class RuntimePerformanceDiagnostics @Inject constructor(
     /** 一整页翻译结束时调用：把 OCR / 首字 / 总耗时合成一条最近记录。 */
     fun recordPageFinished(totalMs: Long, engineName: String) {
         synchronized(lock) {
+            val source = pageSource
             _lastPageTiming.value = LastPageTiming(
-                ocrMs = lastOcrMs,
+                // 节点直取页没跑 OCR：ocrMs 置 null，避免把上一页的 OCR 耗时误报成本页的。
+                ocrMs = if (source == LastPageSource.NODE_DIRECT) null else lastOcrMs,
                 firstTokenMs = pageFirstTokenMs,
                 translationTotalMs = totalMs.coerceAtLeast(0L),
                 engineName = engineName,
                 recordedAtMs = System.currentTimeMillis(),
+                source = source,
+                nodeFetchMs = pageNodeFetchMs,
+                nodeCount = pageNodeCount,
             )
+            pageSource = LastPageSource.OCR
+            pageNodeFetchMs = null
+            pageNodeCount = null
         }
     }
 
