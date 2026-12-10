@@ -37,9 +37,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 仓库未提交 gradle-wrapper.jar，CI 上每次跑时先用 setup-gradle 装的 gradle 生成 wrapper
-      - name: Generate Gradle wrapper jar
-        run: gradle wrapper --gradle-version 8.10.2
 
       - name: Decode release keystore
         env:
