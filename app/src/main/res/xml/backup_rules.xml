@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="sharedpref" path="." />
+    <!-- 翻译历史含屏幕原文/译文明文，明确排除出备份（当前仅 include sharedpref 本已不带它，加 exclude 防未来误加 file include 时被带走） -->
+    <exclude domain="file" path="translation_history.json" />
 </full-backup-content>

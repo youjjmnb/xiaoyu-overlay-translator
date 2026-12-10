@@ -84,6 +84,10 @@ object CrashRecorder {
 
     /** 加载磁盘上已有的 crash 文件到 [LogRepository]。 */
     fun loadPendingCrashes(context: Context, logRepository: LogRepository) {
+        // 清理 fast16 遗留的只写不读镜像文件（见 writeCrashFile 注释）。
+        runCatching {
+            File(context.applicationContext.filesDir, "last_crash_full.txt").delete()
+        }
         val dir = crashDir(context.applicationContext)
         if (!dir.exists()) return
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".crash") }
@@ -257,9 +261,9 @@ object CrashRecorder {
             append("Stacktrace:\n").append(sw.toString())
         }
         File(dir, "${System.currentTimeMillis()}.crash").writeText(content)
-        // 小鱼 fast16 诊断：另存一份永不自动消费的副本，供 MainActivity 在正常 UI 之前展示，
-        // 解决「启动即崩、进不了日志页」时拿不到堆栈的问题。
-        runCatching { File(context.filesDir, "last_crash_full.txt").writeText(content) }
+        // 注：fast16 曾另存 last_crash_full.txt 镜像想供启动前展示，但读取端从未落地，
+        // 只写不读的含设置快照文件是纯残留，已移除；崩溃全文经 loadPendingCrashes
+        // 进日志页展示，旧镜像文件在 loadPendingCrashes 时顺手清理。
     }
 
     private fun crashDir(context: Context): File =

@@ -80,10 +80,10 @@ abstract class PrepareOnnxRuntimeTask : DefaultTask() {
 }
 
 val prepareOnnxRuntime = tasks.register<PrepareOnnxRuntimeTask>("prepareOnnxRuntime") {
-    sherpaUrl.set("file:///home/hatch/local-assets/sherpa-onnx.aar")
+    sherpaUrl.set("https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar")
     sherpaSha256.set("633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96")
     val runtimeVersion = libs.versions.onnxruntime.get()
-    runtimeUrl.set("file:///home/hatch/local-assets/onnxruntime-android-1.28.2.zip")
+    runtimeUrl.set("https://github.com/csukuangfj/onnxruntime-libs/releases/download/v$runtimeVersion/onnxruntime-android-$runtimeVersion.zip")
     runtimeSha256.set("01518867f78241138b6aa25925802e843a4fa9085af8d303d49e35bbb52aff4d")
     outputDir.set(layout.buildDirectory.dir("generated/onnxruntime"))
 }

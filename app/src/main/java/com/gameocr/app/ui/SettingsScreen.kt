@@ -386,6 +386,18 @@ internal fun openExternalBrowser(context: Context, url: String) {
     }
 }
 
+/**
+ * ⚠ DEX 槽位红线（硬性守门，改序言区前必读）：
+ * 本函数的 LazyColumn 内容 lambda（编译产物 $55）的 invoke 构造参数已达 DEX 上限 255、
+ * 余量为 0——序言区（本函数开头到第一个 LazyColumn 之间）每新增一个被内容 lambda
+ * 捕获的本地状态（remember / by remember / mutableStateOf / var），计数溢出回绕即
+ * VerifyError、进设置页必闪退（fast12 实测踩中，v0.4.9 把状态迁 ViewModel 才修好）。
+ *
+ * 规则：序言区新增本地状态必须先等量迁出（放 SettingsViewModel 或子 composable），
+ * 净增 ≤ 0。基线计数（HEAD 2026-12-10 实测）：remember{ 278、by remember 281、
+ * mutableStateOf 274、var 278。提交前跑 tools/check_settings_screen_dex_budget.py，
+ * 任一计数高于基线即不许合入。细节见 CONTRIBUTING.md「SettingsScreen DEX 槽位红线」。
+ */
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalLayoutApi::class,

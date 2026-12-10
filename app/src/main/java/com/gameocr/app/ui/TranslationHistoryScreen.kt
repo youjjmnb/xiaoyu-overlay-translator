@@ -1,8 +1,11 @@
 package com.gameocr.app.ui
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import android.os.PersistableBundle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +81,7 @@ fun TranslationHistoryScreen(
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<TranslationHistoryRepository.Entry?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     BackHandler { onBack() }
 
@@ -95,7 +99,16 @@ fun TranslationHistoryScreen(
 
     fun copy(text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        runCatching { cm.setPrimaryClip(ClipData.newPlainText("翻译历史", text)) }
+        runCatching {
+            val clip = ClipData.newPlainText("翻译历史", text)
+            // 历史文本可能含敏感内容：Android 13+ 标记为敏感，系统剪贴板预览不展示明文。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            }
+            cm.setPrimaryClip(clip)
+        }
         scope.launch { snackbarHostState.showSnackbar("已复制") }
     }
 
@@ -214,14 +227,32 @@ fun TranslationHistoryScreen(
                 TextButton(onClick = { selected = null }) { Text("关闭") }
             },
             dismissButton = {
+                // 单条删除与清空同口径：二次确认，防误触删掉不可恢复的记录。
+                TextButton(onClick = { showDeleteConfirm = true }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("删除这条记录？") },
+            text = { Text("删除后无法恢复。") },
+            confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.delete(entry.id)
+                        selected?.let { viewModel.delete(it.id) }
+                        showDeleteConfirm = false
                         selected = null
                     }
                 ) {
                     Text("删除", color = MaterialTheme.colorScheme.error)
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("取消") }
             },
         )
     }

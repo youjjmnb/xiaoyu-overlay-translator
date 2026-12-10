@@ -128,6 +128,9 @@ class GameOcrAccessibilityService : AccessibilityService() {
         private const val MAX_VISITED_NODES = 3000
         private const val MAX_TEXT_NODES = 400
 
+        // 去重前候选收集上限（去重后截到 MAX_TEXT_NODES）；防候选列表无界增长。
+        private const val MAX_CANDIDATE_NODES = MAX_TEXT_NODES * 2
+
         @Volatile
         private var connectedInstance: GameOcrAccessibilityService? = null
         private val connection = MutableStateFlow(false)
@@ -186,21 +189,30 @@ class GameOcrAccessibilityService : AccessibilityService() {
         val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
         try {
             val rootPackage = root.packageName?.toString().orEmpty()
-            if (rootPackage == packageName) return null
+            // 包名读不到时无法确认不是本应用自身窗口（设置页里有 Key 输入框等），
+            // 保守放弃直取、回落截屏 OCR。
+            if (rootPackage.isEmpty() || rootPackage == packageName) return null
             val rootBounds = Rect().also(root::getBoundsInScreen)
             val candidates = ArrayList<WindowTextNode>()
             var visited = 0
             stack.addLast(root to 0)
             while (stack.isNotEmpty()) {
+                // visited 做硬上限：不只是限制入栈，弹出处理也到顶即停，
+                // 避免超大节点树在主线程上长时间遍历。
+                if (visited >= MAX_VISITED_NODES) break
                 val (node, depth) = stack.removeLast()
                 visited++
                 try {
+                    // 密码/可编辑节点整棵子树剪枝：其子节点（提示文案、已输入内容的
+                    // 镜像节点等）同样不读，防止敏感输入经子节点漏进翻译管线。
+                    if (node.isPassword || node.isEditable) {
+                        continue
+                    }
                     val text = node.text?.toString()?.trim().orEmpty()
                     if (
                         text.isNotEmpty() &&
                         node.isVisibleToUser &&
-                        !node.isPassword &&
-                        !node.isEditable
+                        candidates.size < MAX_CANDIDATE_NODES
                     ) {
                         val bounds = Rect().also(node::getBoundsInScreen)
                         if (
@@ -225,7 +237,7 @@ class GameOcrAccessibilityService : AccessibilityService() {
                 }
             }
             return WindowTextSnapshot(
-                packageName = rootPackage.takeIf { it.isNotEmpty() },
+                packageName = rootPackage,
                 nodes = dedupeWindowTextNodes(candidates).take(MAX_TEXT_NODES),
             )
         } finally {

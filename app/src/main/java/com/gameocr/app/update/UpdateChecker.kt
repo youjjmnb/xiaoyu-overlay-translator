@@ -63,20 +63,31 @@ class UpdateChecker @Inject constructor(
         if (tag.startsWith("v", ignoreCase = true)) tag.substring(1) else tag
 
     /**
-     * 简化 semver 比较：把 "0.2.0" / "1.10.3" 等按 . 分段比整数。
-     * 不支持 -alpha / -rc 等后缀（项目目前没用），有后缀时降级到字符串比较。
+     * 简化 semver 比较：先比数值核心（"0.2.0" / "1.10.3" 按 . 分段比整数），
+     * 核心相等时无后缀的正式版大于带后缀的预发布版（如 0.4.9 > 0.4.9-fast22），
+     * 都有后缀时后缀按字符串比。旧实现用 mapNotNull 把 "9-fast22" 整段丢弃，
+     * 导致 0.4.9-fast22 被当成 0.4、与任何 0.4.9 正式版比都误判。
      */
     private fun compareSemver(a: String, b: String): Int {
-        val partsA = a.split('.').mapNotNull { it.toIntOrNull() }
-        val partsB = b.split('.').mapNotNull { it.toIntOrNull() }
-        if (partsA.isEmpty() || partsB.isEmpty()) return a.compareTo(b)
-        val len = maxOf(partsA.size, partsB.size)
+        fun coreOf(v: String): List<Int>? =
+            v.substringBefore('-').split('.').map { it.toIntOrNull() ?: return null }
+        val coreA = coreOf(a)
+        val coreB = coreOf(b)
+        if (coreA.isNullOrEmpty() || coreB.isNullOrEmpty()) return a.compareTo(b)
+        val len = maxOf(coreA.size, coreB.size)
         for (i in 0 until len) {
-            val ai = partsA.getOrElse(i) { 0 }
-            val bi = partsB.getOrElse(i) { 0 }
+            val ai = coreA.getOrElse(i) { 0 }
+            val bi = coreB.getOrElse(i) { 0 }
             if (ai != bi) return ai - bi
         }
-        return 0
+        val suffixA = a.substringAfter('-', "")
+        val suffixB = b.substringAfter('-', "")
+        return when {
+            suffixA.isEmpty() && suffixB.isEmpty() -> 0
+            suffixA.isEmpty() -> 1
+            suffixB.isEmpty() -> -1
+            else -> suffixA.compareTo(suffixB)
+        }
     }
 
     companion object {

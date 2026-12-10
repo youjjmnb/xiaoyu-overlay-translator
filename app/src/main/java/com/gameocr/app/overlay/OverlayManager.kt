@@ -1813,11 +1813,13 @@ class OverlayManager(
             }
         }
         // 小鱼 fast22：首帧布局拿到真实高度后做首轮级联定位；流光随后启动帧循环。
+        // runnable 执行前校验 root 仍是当前 blocksView：清屏/新页已重建 root 时，
+        // 旧 runnable 直接放弃，避免在已移除的旧 root 上空跑帧循环耗电。
         if (cascadeAnchors.isNotEmpty()) {
-            root.post { relayoutBelowCascade() }
+            root.post { if (blocksView === root) relayoutBelowCascade() }
         }
         if (trackAuroraShimmer && auroraShimmerEnabled && auroraTargets.isNotEmpty()) {
-            root.post { startAuroraShimmer(root) }
+            root.post { if (blocksView === root) startAuroraShimmer(root) }
         }
         if (sourceEraseLayers.isNotEmpty()) root.background = LayerDrawable(sourceEraseLayers.toTypedArray())
         root.setOnClickListener { clear() }
@@ -2957,6 +2959,15 @@ private class AuroraShimmerView(context: Context) : View(context) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cornerRadiusPx = 8f * context.resources.displayMetrics.density
+    // 渐变色标数组复用：onDraw 约 30fps 调用，不每帧新建数组（渐变本身随相位变，仍需重建）。
+    private val gradientColors = intArrayOf(
+        Color.TRANSPARENT,
+        Color.argb(120, 110, 195, 255),
+        Color.argb(150, 167, 139, 250),
+        Color.argb(120, 249, 168, 212),
+        Color.TRANSPARENT,
+    )
+    private val gradientStops = floatArrayOf(0f, 0.3f, 0.52f, 0.74f, 1f)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -2967,14 +2978,8 @@ private class AuroraShimmerView(context: Context) : View(context) {
         val startX = -bandW + sweepPhase * (w + bandW)
         paint.shader = LinearGradient(
             startX, 0f, startX + bandW, h * 0.4f,
-            intArrayOf(
-                Color.TRANSPARENT,
-                Color.argb(120, 110, 195, 255),
-                Color.argb(150, 167, 139, 250),
-                Color.argb(120, 249, 168, 212),
-                Color.TRANSPARENT,
-            ),
-            floatArrayOf(0f, 0.3f, 0.52f, 0.74f, 1f),
+            gradientColors,
+            gradientStops,
             Shader.TileMode.CLAMP,
         )
         canvas.drawRoundRect(0f, 0f, w, h, cornerRadiusPx, cornerRadiusPx, paint)

@@ -913,9 +913,11 @@ class CaptureService : Service() {
 
     /**
      * 节点直取（小鱼 fast21）：点悬浮球时先读当前活动窗口的无障碍节点文本，
-     * 达标就直接送既有翻译管线（引擎/合并/缓存/历史全复用），译文按节点 bounds
+     * 达标就直接送既有翻译管线（引擎/合并/缓存全复用），译文按节点 bounds
      * 走与 OCR 完全相同的原位覆盖/悬浮面板渲染。返回 true = 已接管本次触发；
      * false = 不达标/不可用，调用方回落截屏 OCR。
+     * 隐私口径：直取页不写持久翻译历史（「仅内存、不落盘」），且接管时清掉
+     * 本页工具里上一张截屏页的留存结果，避免旧图冒充最近一页。
      *
      * 不接管的情况：开关关闭、循环模式、设了截屏区域（坐标系不同）、端到端引擎
      * （有道图片翻译需要截屏图）、红框调试模式、无障碍服务未连接、当前窗口是
@@ -964,6 +966,9 @@ class CaptureService : Service() {
             }
             val blocks = NodeDirectPolicy.toBlocks(snapshot.nodes)
             beginTranslationBatch(diagId)
+            // 直取页没有截屏图：清掉本页工具里上一张 OCR 页的留存，别让旧图冒充最近一页
+            // （问屏会把旧图发给 AI）。直取页本身不 stash，也不会有新图补进来。
+            lastPageResultStore.clear()
             applyOverlayConfig(settings, syncFloatingWindowLock = false)
             performanceDiagnostics.markNodeDirectRoute(fetchMs, blocks.size)
             logVerticalDiag(
@@ -982,8 +987,9 @@ class CaptureService : Service() {
                     diagId,
                     emptyList(),
                     null,
+                    sourceIsNodeDirect = true,
                 )
-                else -> renderFloatingWindow(blocks, settings, diagId)
+                else -> renderFloatingWindow(blocks, settings, diagId, sourceIsNodeDirect = true)
             }
             return true
         } catch (ce: kotlinx.coroutines.CancellationException) {
@@ -3513,8 +3519,16 @@ class CaptureService : Service() {
                     settings,
                     diagId,
                 )
+                // 先验页面有效性再 stash/回收：过期页不留待补齐 pending（口径同 OCR 路径）。
+                ensureCurrentSettledPage(settledPageRevision, workBitmap)
+                // 端到端流程同样在回收前留一份给本页工具，译文由 renderTranslatedBlocks 补齐。
+                lastPageResultStore.stashPage(
+                    sessionId = diagId,
+                    source = workBitmap,
+                    blocks = translatedBlocks.map { it.first },
+                    settings = settings,
+                )
                 workBitmap.recycle()
-                ensureCurrentSettledPage(settledPageRevision)
                 val normalizedEndToEndText = LoopFrameChangePolicy.normalizeOcrText(
                     translatedBlocks.map { (block, _) -> block.text }
                 )
@@ -4267,6 +4281,19 @@ class CaptureService : Service() {
                     "preservationMs=$preservationMs visualMs=$visualMs " +
                     "stylesMs=${SystemClock.elapsedRealtime() - stylesStartedAt}",
             )
+            // 先过页面有效性与空页两道关口再 stash：过期页/空页若先 stash，会抹掉上一页
+            // 已发布的好结果，还留下一份永远等不到 updateTranslations 的 pending
+            // （hasPage() 会一直误报 true、问屏却拿不到译文）。
+            ensureCurrentSettledPage(settledPageRevision, workBitmap)
+            if (translationBlocks.isEmpty()) {
+                workBitmap.recycle()
+                logVerticalDiag(
+                    diagId,
+                    "source preservation matched all blocks count=${sourcePreservationPlan.preservedIndexes.size}"
+                )
+                markLoopResultVisible(diagId)
+                return
+            }
             // 小鱼 fast20：回收前把截屏图（降采样副本）+ 块 + 设置快照留给「本页工具」
             // （AI 问屏用图、保存译后图用块坐标；译文随后在整页完成点补齐）。
             lastPageResultStore.stashPage(
@@ -4276,15 +4303,6 @@ class CaptureService : Service() {
                 settings = translationRequestSettings,
             )
             workBitmap.recycle()
-            ensureCurrentSettledPage(settledPageRevision)
-            if (translationBlocks.isEmpty()) {
-                logVerticalDiag(
-                    diagId,
-                    "source preservation matched all blocks count=${sourcePreservationPlan.preservedIndexes.size}"
-                )
-                markLoopResultVisible(diagId)
-                return
-            }
             if (sourcePreservationPlan.preservedIndexes.isNotEmpty()) {
                 logVerticalDiag(
                     diagId,
@@ -4506,6 +4524,28 @@ class CaptureService : Service() {
             }
             else -> withContext(Dispatchers.Main) {
                 overlay?.showFullScreen(items.map { (b, dst) -> b.text to dst })
+            }
+        }
+        // 端到端整页流程不走共享执行器，这里补齐同一口径：写一条持久历史
+        // （写失败只记日志）+ 把译文补给本页工具留存（stash 在调用方的回收前已完成）。
+        if (items.isNotEmpty()) {
+            try {
+                translationHistoryRepository.record(
+                    sourceLang = settings.sourceLang,
+                    targetLang = settings.targetLang,
+                    engineName = settings.translatorEngine.name,
+                    sourceText = items.joinToString("\n") { it.first.text },
+                    translatedText = items.joinToString("\n") { it.second },
+                )
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (error: Throwable) {
+                Timber.w(error, "Failed to record persistent translation history (end-to-end)")
+            }
+            if (diagId != null) {
+                val byBlock = HashMap<Int, String>()
+                items.forEachIndexed { index, (_, dst) -> byBlock[index] = dst }
+                lastPageResultStore.updateTranslations(diagId, byBlock)
             }
         }
         markLoopResultVisible(diagId)
@@ -4830,6 +4870,8 @@ class CaptureService : Service() {
         diagId: Long? = null,
         adaptiveStyles: List<AdaptiveOverlayStyle> = emptyList(),
         delayedMaskRenderSession: DelayedMaskRenderSession? = null,
+        // 节点直取来源：不写持久翻译历史（直取「仅内存、不落盘」的承诺口径）。
+        sourceIsNodeDirect: Boolean = false,
     ) {
         val translationOutput = resolveTranslationOutputSettings(
             settings.translationOutputFollowRecognition,
@@ -4918,6 +4960,7 @@ class CaptureService : Service() {
         launchPageTranslationExecution(
             pagePlan = pagePlan,
             diagId = diagId,
+            recordPersistentHistory = !sourceIsNodeDirect,
             startConcurrent = {
                 // Erasing is CPU-bound and translation is network-bound, so overlap them. The
                 // job is a child of the translation batch and is cancelled with it.
@@ -4945,9 +4988,19 @@ class CaptureService : Service() {
             },
             prepare = {},
             render = { _, unit, translatedText, _, phase ->
-                if (!isMicroFragment(unit)) {
-                    waitingBlocksShown.await()
-                    withContext(Dispatchers.Main) {
+                waitingBlocksShown.await()
+                withContext(Dispatchers.Main) {
+                    if (isMicroFragment(unit)) {
+                        // 微碎块不译，但必须以原文 FINAL 落地：清掉 showWaitingBlocks 铺的
+                        // "…" 占位（否则永久盖在原文上），且 Overlay 的级联冻结/流光移交
+                        // 只认 FINAL 登记，跳过会连带冻结其后所有块。
+                        updateTranslationUnit(
+                            unit = unit,
+                            translatedText = unit.sourceText,
+                            phase = AdaptiveTextLayoutPhase.FINAL,
+                            translationBatchId = diagId,
+                        )
+                    } else {
                         updateTranslationUnit(
                             unit = unit,
                             translatedText = translatedText,
@@ -4961,9 +5014,18 @@ class CaptureService : Service() {
                 waitingBlocksShown.await()
                 withContext(Dispatchers.Main) {
                     pendingIndexes.forEach { index ->
-                        if (!isMicroFragment(translationUnits[index])) {
+                        val unit = translationUnits[index]
+                        if (isMicroFragment(unit)) {
+                            // 同 render：失败也不能把微碎块留在 "…" 占位上，以原文落地。
                             updateTranslationUnit(
-                                unit = translationUnits[index],
+                                unit = unit,
+                                translatedText = unit.sourceText,
+                                phase = AdaptiveTextLayoutPhase.FINAL,
+                                translationBatchId = diagId,
+                            )
+                        } else {
+                            updateTranslationUnit(
+                                unit = unit,
                                 translatedText = "[!]",
                                 phase = AdaptiveTextLayoutPhase.FINAL,
                                 translationBatchId = diagId,
@@ -5012,6 +5074,8 @@ class CaptureService : Service() {
         publishFailure: suspend (List<Int>, Throwable) -> Unit,
         onAccepted: (Int, PageTranslationUnit, String) -> Unit = { _, _, _ -> },
         onFinished: suspend (Boolean) -> Unit = {},
+        // 节点直取来源传 false：直取的承诺是「仅内存、不落盘」，不写持久翻译历史。
+        recordPersistentHistory: Boolean = true,
     ) {
         val translationUnits = pagePlan.units
         val contextualSettings = pagePlan.contextualSettings
@@ -5019,6 +5083,7 @@ class CaptureService : Service() {
         performanceDiagnostics.beginPageTiming()
         val pageTimingStartedAt = SystemClock.elapsedRealtime()
         val successfulUnitTranslations = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        var pageStoreUpdated = false
         fun normalizeOutput(text: String): String =
             PageTranslationPresentationTextPolicy.normalize(pagePlan.presentation, text)
         val loopSession = beginLoopTranslation(diagId)
@@ -5093,24 +5158,32 @@ class CaptureService : Service() {
                     historySession = pagePlan.historySession,
                     diagId = diagId,
                 )
-                // 小鱼 fast14：整页翻译完成落一条持久历史（主页「工具 → 翻译历史」可查）
-                if (successfulUnitTranslations.isNotEmpty()) {
+                // 小鱼 fast14：整页翻译完成落一条持久历史（主页「工具 → 翻译历史」可查）。
+                // 写历史是附带动作：失败只记日志，不能穿出批次把已上屏的译文打成失败，
+                // 更不能连带跳过下面的本页工具译文补齐。
+                if (recordPersistentHistory && successfulUnitTranslations.isNotEmpty()) {
                     val orderedIndexes = successfulUnitTranslations.keys.sorted()
-                    translationHistoryRepository.record(
-                        sourceLang = contextualSettings.sourceLang,
-                        targetLang = contextualSettings.targetLang,
-                        engineName = if (contextualSettings.usesBilibiliTranslation()) {
-                            "B站翻译"
-                        } else {
-                            contextualSettings.translatorEngine.name
-                        },
-                        sourceText = orderedIndexes.joinToString("\n") {
-                            translationUnits[it].sourceText
-                        },
-                        translatedText = orderedIndexes.joinToString("\n") {
-                            successfulUnitTranslations.getValue(it)
-                        },
-                    )
+                    try {
+                        translationHistoryRepository.record(
+                            sourceLang = contextualSettings.sourceLang,
+                            targetLang = contextualSettings.targetLang,
+                            engineName = if (contextualSettings.usesBilibiliTranslation()) {
+                                "B站翻译"
+                            } else {
+                                contextualSettings.translatorEngine.name
+                            },
+                            sourceText = orderedIndexes.joinToString("\n") {
+                                translationUnits[it].sourceText
+                            },
+                            translatedText = orderedIndexes.joinToString("\n") {
+                                successfulUnitTranslations.getValue(it)
+                            },
+                        )
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
+                    } catch (error: Throwable) {
+                        Timber.w(error, "Failed to record persistent translation history")
+                    }
                 }
                 // 小鱼 fast20：把本页译文按块号补给「本页工具」的留存结果（译图合成用）。
                 // 合并单元的整段译文挂在主块号上，其余块留空（合成图上不画）。
@@ -5123,10 +5196,16 @@ class CaptureService : Service() {
                     }
                     if (byBlock.isNotEmpty()) {
                         lastPageResultStore.updateTranslations(diagId, byBlock)
+                        pageStoreUpdated = true
                     }
                 }
                 completed = true
             } finally {
+                // 本页若没能补齐译文（失败/过期/异常），把 stash 的待补齐图丢掉，
+                // 免得 hasPage() 永久误报、问屏拿到一张永远没译文的图。
+                if (!pageStoreUpdated && diagId != null) {
+                    lastPageResultStore.discardPending(diagId)
+                }
                 onFinished(completed)
                 // 小鱼 fast20：最近一页耗时合成（OCR / 首字 / 翻译总耗时）供本页工具展示
                 performanceDiagnostics.recordPageFinished(
@@ -5664,7 +5743,9 @@ class CaptureService : Service() {
     private suspend fun renderFloatingWindow(
         blocks: List<TextBlock>,
         settings: Settings,
-        diagId: Long? = null
+        diagId: Long? = null,
+        // 节点直取来源：不写持久翻译历史（直取「仅内存、不落盘」的承诺口径）。
+        sourceIsNodeDirect: Boolean = false,
     ) {
         val pagePlan = preparePageTranslationPlan(
             blocks,
@@ -5676,6 +5757,7 @@ class CaptureService : Service() {
         launchPageTranslationExecution(
             pagePlan = pagePlan,
             diagId = diagId,
+            recordPersistentHistory = !sourceIsNodeDirect,
             prepare = { sourceTexts ->
                 withContext(Dispatchers.Main) {
                     if (translationBatchGate.accepts(diagId)) {

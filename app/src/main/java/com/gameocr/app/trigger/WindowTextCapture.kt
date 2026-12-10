@@ -55,9 +55,13 @@ object NodeDirectPolicy {
         }
     }
 
-    /** 节点 → OCR 同型的 TextBlock（屏幕坐标原样沿用，置信度按「原文即真值」记 1f）。 */
+    /**
+     * 节点 → OCR 同型的 TextBlock（屏幕坐标原样沿用，置信度按「原文即真值」记 1f）。
+     * 只转有效节点：纯符号/空白节点在达标判定里不计数，转换时同样剔除，
+     * 免得它们占掉 MAX_BLOCKS 名额、把后面的真文本挤出上限（抓取侧上限 400 > 此处 300）。
+     */
     fun toBlocks(nodes: List<WindowTextNode>): List<TextBlock> =
-        nodes.take(MAX_BLOCKS).map { node ->
+        effectiveNodes(nodes).take(MAX_BLOCKS).map { node ->
             TextBlock(
                 text = node.text,
                 boundingBox = Rect(node.bounds),

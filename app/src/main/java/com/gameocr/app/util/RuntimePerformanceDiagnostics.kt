@@ -357,9 +357,13 @@ class RuntimePerformanceDiagnostics @Inject constructor(
         }
     }
 
-    /** 一整页翻译开始时调用：清掉上一页的首字延迟，等待本页第一次推理回填。 */
+    /** 一整页翻译开始时调用：清掉上一页的首字延迟与 OCR 耗时，等待本页回填。 */
     fun beginPageTiming() {
-        synchronized(lock) { pageFirstTokenMs = null }
+        synchronized(lock) {
+            pageFirstTokenMs = null
+            // 本页 OCR 若提前失败/走缓存没产生记录，面板不能把上一页 OCR 耗时当成本页的。
+            lastOcrMs = null
+        }
     }
 
     /** 一整页翻译结束时调用：把 OCR / 首字 / 总耗时合成一条最近记录。 */

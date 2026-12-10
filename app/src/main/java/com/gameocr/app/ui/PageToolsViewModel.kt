@@ -15,6 +15,7 @@ import com.gameocr.app.data.Settings
 import com.gameocr.app.data.SettingsRepository
 import com.gameocr.app.data.NodeDirectMode
 import com.gameocr.app.data.TranslatorEngine
+import com.gameocr.app.data.resolveOpenAiProvider
 import com.gameocr.app.data.usesBilibiliTranslation
 import com.gameocr.app.overlay.TranslatedPageImageComposer
 import com.gameocr.app.translate.ScreenQaTurn
@@ -31,6 +32,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,8 +72,43 @@ class PageToolsViewModel @Inject constructor(
     private val _imageMessage = MutableStateFlow<String?>(null)
     val imageMessage: StateFlow<String?> = _imageMessage.asStateFlow()
 
+    /** 问答历史绑定的页 session；换页后旧问答必须作废，不能配新图一起发出去。 */
+    private var qaSessionId: Long? = null
+
+    /** 问屏首次外发的知情同意（持久化，同意一次后不再弹）。 */
+    private val qaConsentPrefs =
+        appContext.getSharedPreferences("page_tools", Context.MODE_PRIVATE)
+    private val _qaConsentGiven = MutableStateFlow(
+        qaConsentPrefs.getBoolean(KEY_QA_CONSENT, false)
+    )
+    val qaConsentGiven: StateFlow<Boolean> = _qaConsentGiven.asStateFlow()
+
     init {
         refreshSettings()
+        viewModelScope.launch {
+            lastPageResultStore.result.collect { result ->
+                if (result != null && qaSessionId != null && result.sessionId != qaSessionId) {
+                    // 已换页：旧问答与旧图绑定，清掉，别让用户对着新图看到旧问答。
+                    qaSessionId = result.sessionId
+                    _qaState.value = QaState()
+                }
+            }
+        }
+    }
+
+    fun grantQaConsent() {
+        qaConsentPrefs.edit().putBoolean(KEY_QA_CONSENT, true).apply()
+        _qaConsentGiven.value = true
+    }
+
+    /** 问屏本次会把截屏图发到哪里（给首次确认弹窗与提示行用具体去向，不含 Key）。 */
+    fun qaDestinationLabel(): String {
+        val current = _settings.value ?: return "当前引擎"
+        val resolved = current.resolveOpenAiProvider()
+        val host = runCatching {
+            java.net.URI(resolved.baseUrl).host
+        }.getOrNull() ?: resolved.baseUrl
+        return "服务商 ${resolved.openAiProvider.name} · 模型 ${resolved.model} · 地址 $host"
     }
 
     fun refreshSettings() {
@@ -92,25 +129,46 @@ class PageToolsViewModel @Inject constructor(
         if (trimmed.isEmpty()) return
         val current = _settings.value ?: return
         if (_qaState.value.asking) return
+        // 执行层复核能力门（不依赖 UI 是否把输入框画出来）。
+        ScreenQuestionCapabilityPolicy.unsupportedReason(current)?.let { reason ->
+            _qaState.value = _qaState.value.copy(error = reason)
+            return
+        }
         val image = lastPageResultStore.latestImageBase64()
         if (image == null) {
             _qaState.value = _qaState.value.copy(error = "截屏图已失效，请重新翻译一页后再问。")
             return
         }
-        val history = _qaState.value.turns
-        _qaState.value = _qaState.value.copy(asking = true, error = null, streamingAnswer = "")
+        // 问答历史与截屏图按页绑定：换过页就作废旧问答，绝不把上一页的问答配新图发出去；
+        // 历史同时截断到最近几轮，避免每轮全量重发越滚越大。
+        val sessionId = lastPageResultStore.currentSessionId()
+        val history = if (sessionId != null && sessionId == qaSessionId) {
+            _qaState.value.turns.takeLast(MAX_QA_HISTORY_TURNS)
+        } else {
+            qaSessionId = sessionId
+            emptyList()
+        }
+        _qaState.value = _qaState.value.copy(
+            turns = history,
+            asking = true,
+            error = null,
+            streamingAnswer = "",
+        )
         viewModelScope.launch {
+            var finalText = ""
             try {
-                var finalText = ""
                 screenQuestionClient.askStream(current, image, history, trimmed).collect { partial ->
                     finalText = partial
                     _qaState.value = _qaState.value.copy(streamingAnswer = partial)
                 }
                 _qaState.value = _qaState.value.copy(
-                    turns = history + ScreenQaTurn(trimmed, finalText.trim()),
+                    turns = (history + ScreenQaTurn(trimmed, finalText.trim()))
+                        .takeLast(MAX_QA_HISTORY_TURNS),
                     streamingAnswer = null,
                     asking = false,
                 )
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 val message = when {
                     error is ScreenQuestionException && error.mayBeVisionUnsupported ->
@@ -118,7 +176,19 @@ class PageToolsViewModel @Inject constructor(
                     error is ScreenQuestionException -> "问屏失败：${error.message}"
                     else -> "问屏失败：${error.message ?: "未知错误"}"
                 }
+                // 断流时已流出的半截回答保留为一轮（标注未完成），不整段丢弃。
+                val partialTurn = if (finalText.isNotBlank()) {
+                    listOf(
+                        ScreenQaTurn(
+                            trimmed,
+                            finalText.trim() + "\n（连接中断，回答未完成）",
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
                 _qaState.value = _qaState.value.copy(
+                    turns = (history + partialTurn).takeLast(MAX_QA_HISTORY_TURNS),
                     streamingAnswer = null,
                     asking = false,
                     error = message,
@@ -185,10 +255,13 @@ class PageToolsViewModel @Inject constructor(
                 return@launch
             }
             val uri = runCatching { saveBitmapToPictures(appContext, bitmap) }.getOrNull()
-            _imageMessage.value = if (uri != null) {
-                "译图已保存到相册（Pictures/屏译小鱼版）。"
-            } else {
-                "保存失败，请稍后再试。"
+            _imageMessage.value = when {
+                uri == null -> "保存失败，请稍后再试。"
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                    "译图已保存到相册（Pictures/屏译小鱼版）。"
+                // Android 9 及以下无存储权限时只能写应用专属目录，相册里看不到，如实告知。
+                else -> "译图已保存到应用专属目录（Android/data 下的 Pictures/屏译小鱼版），" +
+                    "相册里看不到；想发出去可用「分享译图」。"
             }
             if (bitmap !== pageResult.value?.bitmap) bitmap.recycle()
         }
@@ -224,17 +297,23 @@ class PageToolsViewModel @Inject constructor(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                     values,
                 ) ?: return@withContext null
-                val written = context.contentResolver.openOutputStream(uri)?.use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-                } ?: false
-                if (!written) {
-                    context.contentResolver.delete(uri, null, null)
-                    return@withContext null
+                try {
+                    val written = context.contentResolver.openOutputStream(uri)?.use { output ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+                    } ?: false
+                    if (!written) {
+                        context.contentResolver.delete(uri, null, null)
+                        return@withContext null
+                    }
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    context.contentResolver.update(uri, values, null, null)
+                    uri
+                } catch (error: Exception) {
+                    // 写入/更新抛异常时删掉 IS_PENDING 的占位行，不留相册里的孤儿条目。
+                    runCatching { context.contentResolver.delete(uri, null, null) }
+                    throw error
                 }
-                values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                context.contentResolver.update(uri, values, null, null)
-                uri
             } else {
                 val dir = File(
                     context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
@@ -265,5 +344,10 @@ class PageToolsViewModel @Inject constructor(
     companion object {
         /** 翻译总耗时超过此阈值（毫秒）时给出切换引擎建议。 */
         const val SLOW_TOTAL_THRESHOLD_MS: Long = 8_000L
+
+        /** 问屏历史保留的最近轮数（每轮都随请求重发，须有上限）。 */
+        private const val MAX_QA_HISTORY_TURNS: Int = 6
+
+        private const val KEY_QA_CONSENT: String = "qa_first_send_consent"
     }
 }

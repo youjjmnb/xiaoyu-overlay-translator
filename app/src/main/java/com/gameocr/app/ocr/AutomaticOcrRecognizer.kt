@@ -86,19 +86,18 @@ class AutomaticOcrRecognizer @Inject constructor(
             // 日/韩/中/拉丁四套全跑一遍再仲裁——密集英文页能省掉大半识别时间。
             // 源语言为自动检测或其它文字时保持原有全通道行为；精修阶段仍可按需
             // 补跑其它引擎（下方 passes[selected.engine] 缺失时现场识别）。
-            val passKinds = when {
-                settings.sourceLang == "en" -> listOf(OcrEngineKind.ML_KIT_LATIN)
-                settings.sourceLang.startsWith("zh") ->
-                    listOf(OcrEngineKind.ML_KIT_CHINESE, OcrEngineKind.ML_KIT_LATIN)
-                settings.sourceLang == "ja" ->
-                    listOf(OcrEngineKind.ML_KIT_JAPANESE, OcrEngineKind.ML_KIT_LATIN)
-                settings.sourceLang == "ko" ->
-                    listOf(OcrEngineKind.ML_KIT_KOREAN, OcrEngineKind.ML_KIT_LATIN)
-                else -> listOf(OcrEngineKind.ML_KIT_JAPANESE, OcrEngineKind.ML_KIT_KOREAN,
-                    OcrEngineKind.ML_KIT_CHINESE, OcrEngineKind.ML_KIT_LATIN)
+            // 语言匹配统一取主标签（en-US / ja-JP 与 zh-CN 同等对待），
+            // 旧写法只有 zh 用 startsWith，带地区后缀的 en/ja/ko 会掉进全通道。
+            val allKinds = listOf(OcrEngineKind.ML_KIT_JAPANESE, OcrEngineKind.ML_KIT_KOREAN,
+                OcrEngineKind.ML_KIT_CHINESE, OcrEngineKind.ML_KIT_LATIN)
+            val passKinds = when (settings.sourceLang.substringBefore('-').lowercase()) {
+                "en" -> listOf(OcrEngineKind.ML_KIT_LATIN)
+                "zh" -> listOf(OcrEngineKind.ML_KIT_CHINESE, OcrEngineKind.ML_KIT_LATIN)
+                "ja" -> listOf(OcrEngineKind.ML_KIT_JAPANESE, OcrEngineKind.ML_KIT_LATIN)
+                "ko" -> listOf(OcrEngineKind.ML_KIT_KOREAN, OcrEngineKind.ML_KIT_LATIN)
+                else -> allKinds
             }
-            for (kind in passKinds +
-                if (devanagariReady) listOf(OcrEngineKind.ML_KIT_DEVANAGARI) else emptyList()) {
+            suspend fun runPass(kind: OcrEngineKind) {
                 val blocks = try {
                     tag(mlKit.recognize(inputFor(kind), kind, settings))
                 } catch (cancelled: CancellationException) {
@@ -106,15 +105,42 @@ class AutomaticOcrRecognizer @Inject constructor(
                 } catch (error: Exception) {
                     if (kind != OcrEngineKind.ML_KIT_DEVANAGARI) throw error
                     Timber.w(error, "Optional OCR module failed; keep bundled OCR results")
-                    continue
+                    return
                 }
                 passes[kind] = blocks
                 Timber.tag("AutoOCR").d("candidate=%s blocks=%d score=%.3f languages=%s", kind,
                     blocks.size, AutoOcrLanguagePolicy.score(evidence(blocks)),
                     blocks.map { it.recognizedLanguage }.distinct())
             }
-            val best = selectAutoOcrRegions(passes.values.flatten(),
+            // 天城文通道只在全通道（自动/其它源语言）时无条件跑；源语言已固定时
+            // 不白跑一整套，混排兜底触发时再补（见下方 fallback）。
+            for (kind in passKinds +
+                if (devanagariReady && passKinds.size == allKinds.size) {
+                    listOf(OcrEngineKind.ML_KIT_DEVANAGARI)
+                } else {
+                    emptyList()
+                }) {
+                runPass(kind)
+            }
+            var best = selectAutoOcrRegions(passes.values.flatten(),
                 { AutoOcrEvidence(it.text, it.recognizedLanguage, it.confidence) }, ::overlaps)
+            // 砍通道兜底：源语言固定只跑了部分通道时，若结果为空、或结果里出现大量
+            // 未跑通道才覆盖的文字（混排页/源语言设错），补跑其余通道重新仲裁，
+            // 避免整段文字被静默丢掉。纯目标语言页不触发，速度收益保留。
+            if (passKinds.size < allKinds.size &&
+                (best.isEmpty() || foreignScriptRatio(best, passKinds) > 0.3)
+            ) {
+                Timber.tag("AutoOCR").i(
+                    "narrowed passes look wrong (blocks=%d foreignRatio=%.2f); run remaining channels",
+                    best.size, foreignScriptRatio(best, passKinds),
+                )
+                for (kind in allKinds.filter { it !in passes }) runPass(kind)
+                if (devanagariReady && OcrEngineKind.ML_KIT_DEVANAGARI !in passes) {
+                    runPass(OcrEngineKind.ML_KIT_DEVANAGARI)
+                }
+                best = selectAutoOcrRegions(passes.values.flatten(),
+                    { AutoOcrEvidence(it.text, it.recognizedLanguage, it.confidence) }, ::overlaps)
+            }
             best.filter { winner -> passes.values.flatten().any { candidate ->
                 overlaps(winner, candidate) && candidate.text.any { it in '\uac00'..'\ud7af' }
             } }.take(24).forEach { winner ->
@@ -165,6 +191,32 @@ class AutomaticOcrRecognizer @Inject constructor(
             // OCR passes are complete here; the toned copy is owned by this call.
             toned?.takeIf { it !== bitmap }?.recycle()
         }
+    }
+
+    /**
+     * 结果文本里「已跑通道不覆盖的文字」占比：汉字/假名/谚文/天城文码点中，
+     * 不属于任何已跑通道覆盖范围的那部分 / 全部非空白字符。占比高说明页面是
+     * 混排或源语言设错，砍掉的通道需要补跑。
+     */
+    private fun foreignScriptRatio(blocks: List<TextBlock>, ranKinds: List<OcrEngineKind>): Double {
+        fun covered(c: Char): Boolean = when {
+            c in '\u4e00'..'\u9fff' ->
+                OcrEngineKind.ML_KIT_CHINESE in ranKinds || OcrEngineKind.ML_KIT_JAPANESE in ranKinds
+            c in '\u3040'..'\u30ff' -> OcrEngineKind.ML_KIT_JAPANESE in ranKinds
+            c in '\uac00'..'\ud7af' -> OcrEngineKind.ML_KIT_KOREAN in ranKinds
+            c in '\u0900'..'\u097f' -> OcrEngineKind.ML_KIT_DEVANAGARI in ranKinds
+            else -> true
+        }
+        var total = 0
+        var foreign = 0
+        for (block in blocks) {
+            for (c in block.text) {
+                if (c.isWhitespace()) continue
+                total++
+                if (!covered(c)) foreign++
+            }
+        }
+        return if (total == 0) 0.0 else foreign.toDouble() / total
     }
 
     private fun overlaps(a: TextBlock, b: TextBlock): Boolean {

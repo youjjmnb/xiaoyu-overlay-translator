@@ -282,8 +282,9 @@ fun MainScreen(
     var pendingSaveBeforePresetSwitch by remember { mutableStateOf<TranslationPreset?>(null) }
     var pendingPresetSaveName by rememberSaveable { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
-    // 小鱼 fast12：主页底部页签（0 翻译 / 1 工具 / 2 关于），默认翻译页
-    var xiaoyuMainTab by remember { mutableStateOf(0) }
+    // 小鱼 fast12：主页底部页签（0 翻译 / 1 工具 / 2 关于），默认翻译页。
+    // rememberSaveable：旋转/进程重建后留在原页签，不被弹回翻译页。
+    var xiaoyuMainTab by rememberSaveable { mutableStateOf(0) }
     fun launchSettingsWrite(write: suspend () -> Unit) = scope.launch {
         runSettingsWrite(
             onFailure = { snackbarHostState.showSnackbar(context.getString(R.string.settings_storage_save_failed)) },
@@ -322,9 +323,9 @@ fun MainScreen(
         onDispose(stopObserving)
     }
 
-    // 主屏一进就触发自动检查更新。autoCheckIfDue 内部 1h 节流，频繁进出主屏不会浪费 API
-     // 额度；只有 hasUpdate（且不是用户已跳过的版本）时才弹 dialog，已最新 / 失败 静默不打扰。
-    // hiltViewModel<UpdateViewModel>() 与 AboutContent 内部那个调用拿到同一实例，dialog 共享 state。
+    // 注意：主屏进入时不再自动检查更新（autoCheckIfDue 调用已停用，勿按旧注释恢复）；
+    // 更新检查只在关于页手动触发。这里取 UpdateViewModel 仅为共享 dialog state，
+    // hiltViewModel<UpdateViewModel>() 与 AboutContent 内部那个调用拿到同一实例。
     val updateVm: com.gameocr.app.update.UpdateViewModel = hiltViewModel()
     val topUpdateState by updateVm.state.collectAsState()
     val autoChecking by updateVm.autoChecking.collectAsState()

@@ -2,8 +2,12 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="." />
+        <!-- 翻译历史含屏幕原文/译文明文，明确排除出云备份 -->
+        <exclude domain="file" path="translation_history.json" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="." />
+        <!-- 翻译历史含屏幕原文/译文明文，明确排除出设备迁移 -->
+        <exclude domain="file" path="translation_history.json" />
     </device-transfer>
 </data-extraction-rules>

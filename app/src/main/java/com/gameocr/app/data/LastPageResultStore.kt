@@ -50,6 +50,8 @@ class LastPageResultStore @Inject constructor() {
     private var pendingSettings: Settings? = null
     private var pendingCapturedAtMs: Long = 0L
     private var pendingImageBase64: String? = null
+    /** 已发布结果的图 base64 缓存：发布时（后台线程）编码一次，问屏直接取，避免每次提问在调用线程重编码。 */
+    private var publishedImageBase64: String? = null
 
     /**
      * 在截屏位图被回收前由 CaptureService 调用：留一份降采样副本 + 块列表 + 设置快照。
@@ -84,6 +86,7 @@ class LastPageResultStore @Inject constructor() {
             // 「本页工具」界面显示，只断引用交给 GC，避免 use-recycled-bitmap 崩溃。
             pendingBitmap?.let { if (!it.isRecycled) it.recycle() }
             _result.value = null
+            publishedImageBase64 = null
             pendingSessionId = sessionId
             pendingBitmap = copy
             pendingBlocks = scaledBlocks
@@ -95,7 +98,7 @@ class LastPageResultStore @Inject constructor() {
 
     /** 整页翻译完成时补齐译文（blockIndex → 译文）；session 不匹配则忽略（已被新一页取代）。 */
     fun updateTranslations(sessionId: Long, translationsByBlock: Map<Int, String>) {
-        synchronized(lock) {
+        val publishedBitmap = synchronized(lock) {
             if (sessionId != pendingSessionId) return
             val bitmap = pendingBitmap ?: return
             val settings = pendingSettings ?: return
@@ -120,16 +123,64 @@ class LastPageResultStore @Inject constructor() {
             pendingBlocks = emptyList()
             pendingSettings = null
             pendingImageBase64 = null
+            bitmap
+        }
+        // 发布时顺手把 base64 编码好（锁外编码、本方法在翻译完成路径上非 UI 线程调用），
+        // 问屏取图就不用每次在点击回调里同步压缩 + 编码整页图。回填时按 session 校验，
+        // 期间已被新一页取代就不写缓存。
+        val encoded = encodeJpegBase64(publishedBitmap)
+        if (encoded != null) {
+            synchronized(lock) {
+                if (_result.value?.sessionId == sessionId) {
+                    publishedImageBase64 = encoded
+                }
+            }
         }
     }
 
     /** 最近一页截屏图的 JPEG base64（问屏请求用）；尚无整页结果时返回待补齐阶段的图。 */
     fun latestImageBase64(): String? = synchronized(lock) {
-        pendingImageBase64 ?: _result.value?.let { encodeJpegBase64(it.bitmap) }
+        pendingImageBase64 ?: publishedImageBase64
+            ?: _result.value?.let { encodeJpegBase64(it.bitmap) }
+    }
+
+    /** 当前留存页（待补齐或已发布）的 sessionId；没有任何留存时为 null。问屏用它把问答历史绑定到页。 */
+    fun currentSessionId(): Long? = synchronized(lock) {
+        _result.value?.sessionId ?: if (pendingBitmap != null) pendingSessionId else null
     }
 
     fun hasPage(): Boolean = synchronized(lock) {
         _result.value != null || pendingBitmap != null
+    }
+
+    /**
+     * 整份清空（已发布结果 + 待补齐页）。节点直取接管新一页时调用：直取页没有截屏图，
+     * 不能让上一张 OCR 页的结果继续冒充「最近一页」被本页工具/问屏使用。
+     * 待补齐图未被 UI 引用，可直接回收；已发布图只断引用交 GC（同 stashPage 的口径）。
+     */
+    fun clear() {
+        synchronized(lock) {
+            pendingBitmap?.let { if (!it.isRecycled) it.recycle() }
+            pendingBitmap = null
+            pendingBlocks = emptyList()
+            pendingSettings = null
+            pendingImageBase64 = null
+            publishedImageBase64 = null
+            pendingSessionId = 0L
+            _result.value = null
+        }
+    }
+
+    /** 某页在译文补齐前失败/过期时丢弃它的待补齐图，避免 hasPage() 永久误报 true。 */
+    fun discardPending(sessionId: Long) {
+        synchronized(lock) {
+            if (sessionId != pendingSessionId) return
+            pendingBitmap?.let { if (!it.isRecycled) it.recycle() }
+            pendingBitmap = null
+            pendingBlocks = emptyList()
+            pendingSettings = null
+            pendingImageBase64 = null
+        }
     }
 
     private fun downscaleCopy(source: Bitmap): Bitmap {

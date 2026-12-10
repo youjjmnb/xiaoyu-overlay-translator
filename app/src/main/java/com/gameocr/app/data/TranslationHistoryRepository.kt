@@ -19,6 +19,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import timber.log.Timber
 
 /**
  * 小鱼 fast14：整页翻译的持久历史（挖矿报告第 3 优先缺口）。
@@ -52,7 +53,8 @@ class TranslationHistoryRepository @Inject constructor(
 
     @Volatile
     private var loaded = false
-    private var idCounter = 0L
+    /** 已发出的最大条目 id（加载时以存量最大值为种），保证 id 单调不重复。 */
+    private var lastIssuedId = 0L
 
     init {
         scope.launch { ensureLoaded() }
@@ -62,14 +64,32 @@ class TranslationHistoryRepository @Inject constructor(
         if (loaded) return
         mutex.withLock {
             if (loaded) return
-            val stored = runCatching {
-                if (file.exists()) {
-                    json.decodeFromString<List<Entry>>(file.readText(Charsets.UTF_8))
-                } else {
+            val stored = withContext(Dispatchers.IO) {
+                // 清理上次写入中断残留的 .tmp，避免它长期躺在 filesDir 里。
+                runCatching { File(file.parentFile, "$FILE_NAME.tmp").delete() }
+                if (!file.exists()) {
                     emptyList()
+                } else {
+                    runCatching {
+                        json.decodeFromString<List<Entry>>(file.readText(Charsets.UTF_8))
+                    }.getOrElse { error ->
+                        // 解析失败绝不静默当空：先把损坏文件改名留底，再以空列表启动，
+                        // 否则下一次 persist 会把用户全部历史无声覆盖掉。
+                        Timber.w(error, "Translation history file corrupt; backing it up")
+                        runCatching {
+                            file.renameTo(
+                                File(
+                                    file.parentFile,
+                                    "$FILE_NAME.corrupt-${System.currentTimeMillis()}",
+                                )
+                            )
+                        }
+                        emptyList()
+                    }
                 }
-            }.getOrDefault(emptyList())
+            }
             _entries.value = stored.sortedByDescending { it.timestamp }.take(MAX_ENTRIES)
+            lastIssuedId = stored.maxOfOrNull { it.id } ?: 0L
             loaded = true
         }
     }
@@ -96,8 +116,12 @@ class TranslationHistoryRepository @Inject constructor(
                 return
             }
             val now = System.currentTimeMillis()
+            // id 单调递增：时钟回拨或进程重启（计数器归零）都不会与存量 id 撞车，
+            // 删除按 id 过滤不会误删同 id 的另一条。
+            val newId = maxOf(now * 1000, lastIssuedId + 1)
+            lastIssuedId = newId
             val entry = Entry(
-                id = now * 1000 + (idCounter++ % 1000),
+                id = newId,
                 timestamp = now,
                 sourceLang = sourceLang,
                 targetLang = targetLang,
@@ -132,7 +156,17 @@ class TranslationHistoryRepository @Inject constructor(
             runCatching {
                 val tmp = File(file.parentFile, "$FILE_NAME.tmp")
                 tmp.writeText(json.encodeToString(snapshot), Charsets.UTF_8)
-                tmp.renameTo(file)
+                if (!tmp.renameTo(file)) {
+                    // rename 失败不能静默：先删目标再重试一次，仍失败就记日志，
+                    // 内存里的列表还在，下一次变更会再尝试落盘。
+                    file.delete()
+                    if (!tmp.renameTo(file)) {
+                        Timber.w("Failed to persist translation history (rename failed)")
+                        tmp.delete()
+                    }
+                }
+            }.onFailure { error ->
+                Timber.w(error, "Failed to persist translation history")
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.gameocr.app.ui
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -103,7 +105,9 @@ private fun PageToolsScreen(
     val settings by viewModel.settings.collectAsState()
     val qaState by viewModel.qaState.collectAsState()
     val imageMessage by viewModel.imageMessage.collectAsState()
+    val qaConsentGiven by viewModel.qaConsentGiven.collectAsState()
     var question by remember { mutableStateOf("") }
+    var pendingQaQuestion by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(imageMessage) {
         imageMessage?.let { message ->
@@ -333,6 +337,8 @@ private fun PageToolsScreen(
                                             val intent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "image/png"
                                                 putExtra(Intent.EXTRA_STREAM, uri)
+                                                // 部分接收方只认 clipData 里的 Uri 授权，两个都给。
+                                                clipData = ClipData.newRawUri("译图", uri)
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
                                             context.startActivity(
@@ -400,8 +406,13 @@ private fun PageToolsScreen(
                             )
                             Button(
                                 onClick = {
-                                    viewModel.ask(question)
-                                    question = ""
+                                    if (qaConsentGiven) {
+                                        viewModel.ask(question)
+                                        question = ""
+                                    } else {
+                                        // 首次外发先弹确认：写明截屏图具体发到哪家/哪个模型。
+                                        pendingQaQuestion = question
+                                    }
                                 },
                                 enabled = !qaState.asking && question.isNotBlank(),
                             ) {
@@ -409,12 +420,45 @@ private fun PageToolsScreen(
                             }
                         }
                         Text(
-                            "截图会发送给当前引擎的模型，请勿在含敏感信息的页面使用。",
+                            "截图会发送到：${viewModel.qaDestinationLabel()}。" +
+                                "请勿在含敏感信息的页面使用。",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
             }
         }
+    }
+
+    // 问屏首次外发确认：截屏整页图会离开本机，必须让用户先看清具体去向再同意。
+    pendingQaQuestion?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { pendingQaQuestion = null },
+            title = { Text("把截屏图发给模型？") },
+            text = {
+                Text(
+                    "提问会把最近一页的整页截屏图发送到：${viewModel.qaDestinationLabel()}。" +
+                        "图里能看到的内容对方都能看到，请勿在含敏感信息的页面使用。" +
+                        "同意后不再重复询问。"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.grantQaConsent()
+                        pendingQaQuestion = null
+                        viewModel.ask(pending)
+                        question = ""
+                    }
+                ) {
+                    Text("同意并提问")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingQaQuestion = null }) {
+                    Text("取消")
+                }
+            },
+        )
     }
 }
