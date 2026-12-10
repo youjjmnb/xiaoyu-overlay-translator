@@ -111,11 +111,19 @@ android {
                 // 那时再单独排除该变体。
                 arguments += "-DGGML_CPU_ALL_VARIANTS=ON"
                 arguments += "-DGGML_LLAMAFILE=OFF"
-                // 本地构建补丁（小鱼）：沙箱内 CMake 自带下载器过不了代理鉴权，
-                // Vulkan-Headers 改从本地预下载目录读取（v1.3.275，与上游声明版本一致）。
-                arguments += "-DFETCHCONTENT_SOURCE_DIR_GAMEOCR_VULKAN_HEADERS=/home/hatch/local-assets/Vulkan-Headers-1.3.275"
-                // 同上：llama.cpp/ggml 的 KleidiAI 依赖同样改走本地预下载（v1.31.0）。
-                arguments += "-DFETCHCONTENT_SOURCE_DIR_KLEIDIAI=/home/hatch/local-assets/kleidiai-src/kleidiai-v1.31.0"
+                // 本地构建补丁（小鱼）：沙箱内 CMake 自带下载器过不了代理鉴权时，
+                // 可从本地预下载目录读取 Vulkan-Headers（v1.3.275）与 KleidiAI（v1.31.0），
+                // 版本均与 CMake FetchContent 声明一致。目录不存在时绝不能把本机绝对路径
+                // 传给 CMake，否则 CI/其他机器会因 source directory missing 直接失败；
+                // 此时不传覆盖参数，让 FetchContent 按固定 URL 与哈希自行下载。
+                val localVulkanHeaders = file("/home/hatch/local-assets/Vulkan-Headers-1.3.275")
+                if (localVulkanHeaders.isDirectory) {
+                    arguments += "-DFETCHCONTENT_SOURCE_DIR_GAMEOCR_VULKAN_HEADERS=${localVulkanHeaders.absolutePath}"
+                }
+                val localKleidiAi = file("/home/hatch/local-assets/kleidiai-src/kleidiai-v1.31.0")
+                if (localKleidiAi.isDirectory) {
+                    arguments += "-DFETCHCONTENT_SOURCE_DIR_KLEIDIAI=${localKleidiAi.absolutePath}"
+                }
             }
         }
         aarMetadata {
