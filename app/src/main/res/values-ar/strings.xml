@@ -807,27 +807,18 @@
     <string name="settings_a11y_volume_hint">اضغط مع الاستمرار على مفتاحي رفع وخفض الصوت معًا لمدة 0.3 ثانية لتشغيل لقطة واحدة. لا يزال المفتاح الواحد يضبط مستوى الصوت بشكل طبيعي.</string>
     <string name="settings_a11y_volume_label">مشغل مفتاح الصوت (يتطلب خدمة تسهيلات الاستخدام)</string>
     <string name="settings_about_app_license_title">ترخيص التطبيق</string>
-    <string name="settings_about_github_label">مستودع GitHub</string>
     <string name="settings_about_hy_mt_notice_title">ملاحظة نموذج Hy-MT2</string>
     <string name="settings_about_join_qq_group">انضم إلى مجموعة QQ</string>
     <string name="settings_about_licenses_page_title">تراخيص مفتوحة المصدر وإشعارات طرف ثالث</string>
     <string name="settings_about_licenses_unavailable">تعذر تحميل إشعارات الترخيص المضمنة.</string>
     <string name="settings_about_onnxruntime_notices_title">إشعارات الطرف الثالث من ONNX Runtime</string>
-    <string name="settings_about_open_github">فتح في المتصفح</string>
     <string name="settings_about_open_source_licenses">تراخيص مفتوحة المصدر</string>
-    <string name="settings_about_qq_group_label">مجتمع QQ</string>
-    <string name="settings_about_qq_group_name_format">مجموعة مجتمع مترجم الشاشة %1$s</string>
     <string name="settings_about_sakura_notice_title">ملاحظة نموذج SakuraLLM</string>
-    <string name="settings_about_share_action">مشاركة مترجم الشاشة</string>
     <string name="settings_about_share_chooser">مشاركة مترجم الشاشة</string>
-    <string name="settings_about_share_label">شارك مع الأصدقاء</string>
     <string name="settings_about_share_subject">مترجم الشاشة ترجمة شاشة مجانية ومفتوحة المصدر</string>
-    <string name="settings_about_share_summary">هل تستمتع بمترجم الشاشة؟ أوصي به لصديق.</string>
     <string name="settings_about_share_text">مترجم الشاشة هو تطبيق ترجمة/OCR مفتوح المصدر ومجاني.\nإنه مفيد بشكل خاص للمنتديات الأجنبية، ومنصات التسوق والتداول الخارجية، والمانجا، والألعاب التي لا تحتوي على ترجمة مدمجة.\nيدعم ترجمة لقطة الشاشة العائمة، والتعرف الضوئي على الأحرف (OCR) للمنطقة والشاشة الكاملة، والترجمة المستمرة، ووضع المانجا، وترجمة LLM دون اتصال وعبر السحابة، وتحديد الكلمات مع التصريفات والمرادفات، وقراءة TTS.\nآخر إصدار: %1$s\nرمز المصدر: %2$s\nقم بالتنزيل فقط من قنوات الإصدار الرسمية.</string>
-    <string name="settings_about_tagline">ترجمة في الوقت الفعلي على الشاشة مفتوحة المصدر</string>
     <string name="settings_about_third_party_notice_summary">إشعارات الطرف الثالث للتبعيات وأصول النموذج المضمنة في هذا التطبيق أو التي تم تنزيلها بواسطة هذا التطبيق</string>
     <string name="settings_about_third_party_notices_title">إشعارات الطرف الثالث</string>
-    <string name="settings_about_user_guide">دليل المستخدم</string>
     <string name="settings_about_version_format">الإصدار %1$s</string>
     <string name="settings_about_view_licenses">عرض التراخيص والإشعارات</string>
     <string name="settings_allow_wrap">السماح بتضمين النص (إيقاف = فرض سطر واحد)</string>
@@ -1944,8 +1935,6 @@
     <string name="translator_engine_deepl">DEEPL</string>
     <string name="translator_engine_openai">OPENAI</string>
     <string name="update_auto_checking">التحقق من وجود تحديثات…</string>
-    <string name="update_btn_check">التحقق من وجود تحديثات</string>
-    <string name="update_btn_checking">جارٍ التحقق…</string>
     <string name="update_dialog_btn_close">إغلاق</string>
     <string name="update_dialog_btn_download">تنزيل</string>
     <string name="update_dialog_btn_later">لاحقًا</string>

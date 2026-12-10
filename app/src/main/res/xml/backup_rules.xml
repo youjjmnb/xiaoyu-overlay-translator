@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<full-backup-content>
+<!-- FullBackupContent 定点抑制：下方 file exclude 当前是防御性冗余（仅 include sharedpref 时本就不带翻译历史），保留它是为了未来若有人误加 file include，历史明文仍被排除；lint 的「exclude 须在 include 路径内」不适用于这种防御写法。 -->
+<full-backup-content xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="FullBackupContent">
     <include domain="sharedpref" path="." />
     <!-- 翻译历史含屏幕原文/译文明文，明确排除出备份（当前仅 include sharedpref 本已不带它，加 exclude 防未来误加 file include 时被带走） -->
     <exclude domain="file" path="translation_history.json" />

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.text.Layout
+import android.graphics.text.LineBreaker
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.gameocr.app.data.LastPageBlock
@@ -90,7 +91,7 @@ internal object TranslatedPageImageComposer {
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(0f, 1.05f)
             .setIncludePad(false)
-            .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
             .build()
     }
 }

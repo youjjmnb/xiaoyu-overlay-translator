@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<data-extraction-rules>
+<!-- FullBackupContent 定点抑制：理由同 backup_rules.xml——file exclude 为防御性冗余，防未来误加 file include 带走翻译历史明文。 -->
+<data-extraction-rules xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="FullBackupContent">
     <cloud-backup>
         <include domain="sharedpref" path="." />
         <!-- 翻译历史含屏幕原文/译文明文，明确排除出云备份 -->
