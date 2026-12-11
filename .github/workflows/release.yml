@@ -21,6 +21,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # workflow_dispatch 的 tag 输入绝不能直拼进 shell（脚本注入面：本 job 后续
+      # 步骤持有 keystore 与 contents:write token）。一律经 env 传递并先做格式校验，
+      # 只放行 v 开头、仅含字母数字与 . _ - 的 tag 名。
+      - name: Validate tag input
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ] && ! printf '%s' "$INPUT_TAG" | grep -Eq '^v[0-9A-Za-z][0-9A-Za-z._-]*$'; then
+            echo "::error::Invalid tag name: must match ^v[0-9A-Za-z][0-9A-Za-z._-]*\$"
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -61,6 +73,8 @@ jobs:
 
       - name: Locate APK
         id: apk
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           APK_PATH=$(find app/build/outputs/apk/release -name '*.apk' ! -name '*unsigned*' | head -n1)
           if [ -z "$APK_PATH" ]; then
@@ -69,7 +83,7 @@ jobs:
             exit 1
           fi
           VERSION=${GITHUB_REF_NAME#v}
-          [ "$GITHUB_REF_NAME" = "$VERSION" ] && VERSION="${{ github.event.inputs.tag }}"
+          [ "$GITHUB_REF_NAME" = "$VERSION" ] && VERSION="${INPUT_TAG#v}"
           NEW_NAME="ScreenTranslator-${VERSION}.apk"
           cp "$APK_PATH" "$NEW_NAME"
           sha256sum "$NEW_NAME" > "$NEW_NAME.sha256"
