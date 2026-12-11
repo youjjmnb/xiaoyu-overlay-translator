@@ -123,17 +123,22 @@
 
 `SettingsScreen()` 的 LazyColumn 内容 lambda（编译产物 $55）的 invoke 构造参数已经
 顶到 DEX 上限 255、**余量为 0**。序言区（`fun SettingsScreen(` 到第一个
-`LazyColumn(` 之间）新增任何被内容 lambda 捕获的本地状态（remember / by remember /
-mutableStateOf / var），都会让计数溢出回绕成 0，类加载即 VerifyError——**装上不闪、
-一进设置页就闪退**，且只在真机暴露（fast12 踩中，v0.4.9 把
-`xiaoyuExpandedSections` 迁入 SettingsViewModel 后修复）。
+`LazyColumn(` 之间）新增任何被内容 lambda 捕获的本地声明——不止状态
+（remember / by remember / mutableStateOf / var），普通顶层 `val`、本地
+`fun`、自定义 `rememberXxx(...)` 包装、`collectAsState()` 委托、
+`produceState` 被引用时同样占捕获名额——都会让计数溢出回绕成 0，类加载即
+VerifyError——**装上不闪、一进设置页就闪退**，且只在真机暴露（fast12
+踩中，v0.4.9 把 `xiaoyuExpandedSections` 迁入 SettingsViewModel 后修复）。
 
 规则：
 
-- 序言区新增本地状态，必须先把等量旧状态迁出（SettingsViewModel 或子
+- 序言区新增本地声明，必须先把等量旧状态迁出（SettingsViewModel 或子
   composable），**净增 ≤ 0**；新状态一律优先放 ViewModel，并在各使用点直读
   `.value`（本地委托变量同样占捕获名额）。
-- 基线计数（2026-12-10 HEAD 实测，与 v0.4.9 修复后逐项相同）：remember{ 278、
-  by remember 281、mutableStateOf 274、var 278。
+- 基线计数（2026-12-11 实测，十项）：remember/rememberSaveable 288、
+  by remember 281、mutable*State*Of 278、derivedStateOf 4、var 278、
+  顶层 val 59、顶层 fun 20、rememberXxx 14、collectAsState* 3、
+  produceState 0。
 - 提交前跑 `python3 tools/check_settings_screen_dex_budget.py`，任一计数高于
-  基线即不许合入。
+  基线即不许合入。该脚本已进 CI 做硬门禁（构建前先跑，失败即停），CI 另跑
+  `SettingsScreenDexBudgetTest` 单测断言生成 lambda 构造器寄存器 ≤ 255。

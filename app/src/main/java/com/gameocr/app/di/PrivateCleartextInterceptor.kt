@@ -20,6 +20,11 @@ import java.net.InetAddress
  *   - 其它（公网 hostname、公网 IP）→ 抛 IOException。
  *
  * [allowedHosts] 由 GameOcrApp 订阅 Settings.cleartextAllowedHosts 实时同步。
+ *
+ * 本拦截器同时以 application 与 network interceptor 形式挂载（见
+ * AppModule.provideOkHttp）：application 层在建连前拦初始请求，network
+ * 层对每个网络请求、包括重定向的每一跳重新校验。若只挂 application
+ * 层，https→公网 http 的降级重定向将绕过本校验。
  */
 @Singleton
 class PrivateCleartextInterceptor @Inject constructor() : Interceptor {

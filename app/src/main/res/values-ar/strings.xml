@@ -1303,7 +1303,7 @@
     <string name="settings_preprocess_upscale_help">تزيد الزيادة بمقدار 2× من حجم لقطة الشاشة قبل OCR ويمكن أن تساعد في النصوص الصغيرة جدًا على الجهاز. تجنبها مع OCR السحابي: قد تستند مربعات النص المعادة إلى الصورة الموسعة، لذلك قد تتحرك التراكبات المترجمة على لقطة الشاشة الأصلية. كما أنها تزيد من حجم التحميل.</string>
     <string name="settings_prompt">قالب الموجه</string>
     <string name="settings_prompt_advanced_header">إعدادات الموجه</string>
-    <string name="settings_prompt_label">قالب الموجه ({source} {target} سيتم استبداله)</string>
+    <string name="settings_prompt_label">قالب الموجه</string>
     <string name="settings_prompt_replace_source_format">استبدال \"%1$s\" بـ {source}</string>
     <string name="settings_prompt_replace_target_format">استبدال \"%1$s\" بـ {target}</string>
     <string name="settings_prompt_reset">استعادة الموجه الافتراضي (مع حقول البدائل)</string>

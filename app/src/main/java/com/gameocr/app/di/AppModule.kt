@@ -73,7 +73,13 @@ object AppModule {
             NetworkPerformanceEventListener.Factory(performanceDiagnostics)
         )
         // 明文 HTTP 仅允许私有/回环地址 + 用户显式白名单 host。详见拦截器注释。
+        // 双挂两层（校验幂等）：application 层在建连前拦初始请求；
+        // network 层逐跳（含重定向）复检——只挂 application 层时，
+        // https 302 降级到公网 http / 私有 http 307 跳公网 http 不再经过校验，
+        // 凭据与请求体会被明文发出。network 层在写请求前抛错，重定向跳的
+        // 请求字节不会发出（至多已做 DNS/建连）。
         .addInterceptor(privateCleartextInterceptor)
+        .addNetworkInterceptor(privateCleartextInterceptor)
         .apply {
             if (BuildConfig.DEBUG) {
                 // Complete request/response logs for Debug builds only. The interceptor preserves

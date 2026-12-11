@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.text.Layout
-import android.graphics.text.LineBreaker
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.gameocr.app.data.LastPageBlock
@@ -93,7 +92,9 @@ internal object TranslatedPageImageComposer {
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(0f, 1.05f)
             .setIncludePad(false)
-            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
+            // Layout.BREAK_STRATEGY_SIMPLE 是 API 26 常量（minSdk 26）；
+            // android.graphics.text.LineBreaker 同名常量要 API 29，勿用。
+            .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
             .build()
     }
 }
