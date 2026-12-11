@@ -65,6 +65,22 @@ class HorizontalParagraphGroupingTest {
                 expectedGroups = listOf(listOf(0), listOf(1)),
             ),
             Case(
+                name = "large headline does not merge into small summary without bubble",
+                rects = listOf(
+                    MergeDebugRect(10, 10, 900, 130),
+                    MergeDebugRect(10, 140, 900, 185),
+                    MergeDebugRect(10, 190, 860, 235),
+                ),
+                expectedGroups = listOf(listOf(0), listOf(1, 2)),
+            ),
+            Case(
+                name = "dense list chain is capped instead of one giant group",
+                rects = (0 until 30).map { i ->
+                    MergeDebugRect(10, i * 60, 900, i * 60 + 34)
+                },
+                expectedGroups = listOf((0..11).toList(), (12..23).toList(), (24..29).toList()),
+            ),
+            Case(
                 name = "detected bubble does not absorb unmatched nearby text",
                 rects = listOf(
                     MergeDebugRect(10, 10, 220, 150),

@@ -1257,7 +1257,12 @@ class OverlayManager(
         val diagPrefix = diagnosticId.toDiagPrefix()
 
         val root = FrameLayout(context).apply {
-            this.alpha = if (overlayStyleMode == OverlayStyleMode.ADAPTIVE) 1f else this@OverlayManager.alpha
+            // 双语贴附框盖在原文/图片上，半透明会透出下层叠字：贴附时抬到近不透明。
+            this.alpha = when {
+                overlayStyleMode == OverlayStyleMode.ADAPTIVE -> 1f
+                belowBlocksCascade -> this@OverlayManager.alpha.coerceAtLeast(0.97f)
+                else -> this@OverlayManager.alpha
+            }
         }
         val dm = context.resources.displayMetrics
         val physicalSize = physicalDisplaySize(context)
@@ -1483,8 +1488,12 @@ class OverlayManager(
                     .maxOfOrNull { it.bottom + regionOffset.y + offsetY + overlayGapPx } ?: 0
             } else 0
             val horizontalAvailableHeightPx = when {
-                // 双语贴附：只受屏幕底边约束，行数按整屏高度放行（框高由级联排队兜底）。
-                cascadeBlock -> screenH - resolvedBaseTop - overlayGapPx
+                // 双语贴附：限高防长段黑块盖图——上限取原文高与 6 行的较小者
+                // （至少放行 3 行），超出部分省略号截断，全文走点击复制面板。
+                cascadeBlock -> minOf(
+                    screenH - resolvedBaseTop - overlayGapPx,
+                    maxOf(3 * lineHeightPx, minOf(logicalH, 6 * lineHeightPx)),
+                )
                 else -> when (placement) {
                     OverlayPlacement.ABOVE -> {
                         b.top + regionOffset.y + offsetY - resolvedBaseTop - overlayGapPx
@@ -1618,7 +1627,15 @@ class OverlayManager(
                     }
                     background = blockBackground
                     setTextColor(blockForeground)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, blockTextSizeSp)
+                    // 双语贴附字号只缩不放：按源行高估算并封顶用户字号，密排小字
+                    // （HN 标题行）不再用 14sp 把框撑高，级联排队不易溢出屏底。
+                    val effectiveTextSizeSp = if (cascadeBlock && sourceGlyphHeightPx > 0f) {
+                        (sourceGlyphHeightPx / dm.scaledDensity / 1.2f)
+                            .coerceIn(11f, blockTextSizeSp)
+                    } else {
+                        blockTextSizeSp
+                    }
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, effectiveTextSizeSp)
                     applyOverlayTextStyle(
                         style = blockTextStyle,
                         baseTypeface = overlayTypeface,
@@ -1679,7 +1696,12 @@ class OverlayManager(
                             availableHeightPx = horizontalAvailableHeightPx,
                             estimatedLineHeightPx = lineHeightPx,
                         )
-                        ellipsize = null
+                        // 贴附限高后用省略号明示截断，不再静默裁掉。
+                        ellipsize = if (cascadeBlock) {
+                            android.text.TextUtils.TruncateAt.END
+                        } else {
+                            null
+                        }
                     } else {
                         // 强制单行模式：长译文不再显示"…"截断，改用 MARQUEE 跑马灯——文本超
                         // 出可视区域时自动横向滚动，能看到完整内容；短文本则像普通 TextView。

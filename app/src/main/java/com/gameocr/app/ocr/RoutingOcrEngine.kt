@@ -108,7 +108,11 @@ class RoutingOcrEngine @Inject constructor(
                 )
             },
         ) { lineLevelRun ->
-            mergeAdjacentBlocks(lineLevelRun, MergeParams.forStrength(settings.mergeStrength))
+            mergeAdjacentBlocks(
+                lineLevelRun,
+                MergeParams.forStrength(settings.mergeStrength),
+                skipParagraphMerge = OcrMergePresentationPolicy.skipParagraphMerge(settings.renderMode),
+            )
         }
         Timber.tag("OcrMerge").i(
             "strength=%s, %d -> %d blocks (final) semanticProtected=%d",
@@ -172,7 +176,11 @@ class RoutingOcrEngine @Inject constructor(
      * OCR 行级输出 → 视觉段落级输出，下游叠加层只看到几个大 box，不会因"一段话被拆成 5
      * 个相邻框"导致译文层互相重叠。
      */
-    private fun mergeAdjacentBlocks(blocks: List<TextBlock>, params: MergeParams): List<TextBlock> {
+    private fun mergeAdjacentBlocks(
+        blocks: List<TextBlock>,
+        params: MergeParams,
+        skipParagraphMerge: Boolean = false,
+    ): List<TextBlock> {
         if (blocks.isEmpty()) return blocks
         val preDirectionLimits = preDirectionNoiseLimits(blocks)
         val directionBlocks = removePreDirectionOcrNoise(blocks, preDirectionLimits)
@@ -196,8 +204,9 @@ class RoutingOcrEngine @Inject constructor(
                 val lineMerged = mergeSameLine(directionBlocks, params)
                 val msg1 = "[H] stage1 sameLine: ${directionBlocks.size} -> ${lineMerged.size}"
                 Timber.tag("OcrMerge").i(msg1)
-                val paraMerged = mergeParagraph(lineMerged, params)
-                val msg2 = "[H] stage2 paragraph: ${lineMerged.size} -> ${paraMerged.size}"
+                val paraMerged = if (skipParagraphMerge) lineMerged else mergeParagraph(lineMerged, params)
+                val msg2 = "[H] stage2 paragraph: ${lineMerged.size} -> ${paraMerged.size}" +
+                    if (skipParagraphMerge) " (skipped for BELOW_BLOCKS)" else ""
                 Timber.tag("OcrMerge").i(msg2)
                 paraMerged.withLayoutOrientation(orientation)
             }
@@ -717,6 +726,8 @@ internal fun groupHorizontalParagraphRects(
         used[firstIndex] = true
         var tailIndex = firstIndex
         for (candidatePosition in sortedPosition + 1 until sortedIndices.size) {
+            // 组上限兜底：密排列表链式合并无上限会链出整屏巨块（HN 30 行一组）。
+            if (members.size >= MAX_HORIZONTAL_PARAGRAPH_MEMBERS) break
             val candidateIndex = sortedIndices[candidatePosition]
             if (used[candidateIndex]) continue
             if (
@@ -725,6 +736,9 @@ internal fun groupHorizontalParagraphRects(
                     second = rects[candidateIndex],
                     sameBubbleBoundary =
                         bubbleGroupIds[tailIndex] == bubbleGroupIds[candidateIndex],
+                    // 无气泡归属（网页场景）严格查行高比，防大标题并入小摘要；
+                    // 真气泡内字号差异大，放宽不查。
+                    strictHeightRatio = bubbleGroupIds[tailIndex] == null,
                     verticalGapRatio = verticalGapRatio,
                     horizontalOverlapRatio = horizontalOverlapRatio,
                 )
@@ -743,11 +757,17 @@ private fun horizontalParagraphRectsAdjacent(
     first: MergeDebugRect,
     second: MergeDebugRect,
     sameBubbleBoundary: Boolean,
+    strictHeightRatio: Boolean = false,
     verticalGapRatio: Float,
     horizontalOverlapRatio: Float,
 ): Boolean {
     if (!sameBubbleBoundary) return false
     val lineHeight = minOf(first.height, second.height).coerceAtLeast(1)
+    if (strictHeightRatio &&
+        maxOf(first.height, second.height) > lineHeight * MAX_PARAGRAPH_HEIGHT_RATIO
+    ) {
+        return false
+    }
     val firstCenterY = (first.top + first.bottom) / 2f
     val secondCenterY = (second.top + second.bottom) / 2f
     val centerAdvance = secondCenterY - firstCenterY
@@ -764,6 +784,12 @@ private fun horizontalParagraphRectsAdjacent(
 }
 
 private const val MIN_HORIZONTAL_PARAGRAPH_CENTER_ADVANCE_RATIO = 0.25f
+
+/** 段落合并组员上限：比分表 9 行仍整组，密排列表不再链出整屏巨块。 */
+private const val MAX_HORIZONTAL_PARAGRAPH_MEMBERS = 12
+
+/** 无气泡归属时段落合并的行高比上限：大标题（2–3 倍摘要行高）不并入摘要。 */
+private const val MAX_PARAGRAPH_HEIGHT_RATIO = 1.8f
 
 internal fun shouldDropVerticalOcrNoise(
     text: String,

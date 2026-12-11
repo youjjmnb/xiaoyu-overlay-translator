@@ -3,6 +3,8 @@ package com.gameocr.app.ocr
 import com.gameocr.app.data.MergeStrength
 import com.gameocr.app.data.RenderMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OcrMergePresentationPolicyTest {
@@ -34,5 +36,12 @@ class OcrMergePresentationPolicyTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun skipParagraphMerge_onlyForBelowBlocks() {
+        assertTrue(OcrMergePresentationPolicy.skipParagraphMerge(RenderMode.BELOW_BLOCKS))
+        assertFalse(OcrMergePresentationPolicy.skipParagraphMerge(RenderMode.BLOCKS))
+        assertFalse(OcrMergePresentationPolicy.skipParagraphMerge(RenderMode.FLOATING_WINDOW))
     }
 }
