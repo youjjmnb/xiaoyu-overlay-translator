@@ -25,8 +25,10 @@ internal object TranslatedPageImageComposer {
         bgColor: Int,
         fgColor: Int,
         baseTextSizePx: Float,
-    ): Bitmap {
-        val output = source.copy(Bitmap.Config.ARGB_8888, true)
+    ): Bitmap? {
+        // copy 在内存不足时返回 null；返回 null 让调用方走「无可用译图」提示，
+        // 不能把 null 喂给 Canvas 直接崩。
+        val output = source.copy(Bitmap.Config.ARGB_8888, true) ?: return null
         val canvas = Canvas(output)
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -65,11 +67,11 @@ internal object TranslatedPageImageComposer {
         val maxHeight = rect.height() - padding * 2
         var size = baseTextSizePx.coerceAtLeast(8f)
         var layout = buildLayout(paint, text, size, maxWidth)
-        var guard = 0
-        while (layout.height > maxHeight && size > 8f && guard < 6) {
+        // 字号每轮 ×0.85 且下限 8f，循环必然终止；不要加轮次 guard——
+        // 大字号时 6 轮只缩到约 0.38 倍就停，布局仍超高会被 clipRect 截字。
+        while (layout.height > maxHeight && size > 8f) {
             size = (size * 0.85f).coerceAtLeast(8f)
             layout = buildLayout(paint, text, size, maxWidth)
-            guard++
         }
         val x = rect.left + padding
         val y = rect.top + ((rect.height() - layout.height) / 2f).coerceAtLeast(padding)
