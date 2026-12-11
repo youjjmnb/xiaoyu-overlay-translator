@@ -26,6 +26,11 @@ jobs:
         with:
           submodules: recursive
 
+      # SettingsScreen DEX 槽位余量为 0：序言区净增状态即 VerifyError 闪退。
+      # 守门脚本此前只靠提交前手动跑，进 CI 做硬门禁（秒级，失败即停）。
+      - name: SettingsScreen DEX budget guard
+        run: python3 tools/check_settings_screen_dex_budget.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
