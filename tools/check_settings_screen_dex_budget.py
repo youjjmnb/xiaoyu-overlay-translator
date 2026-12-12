@@ -9,7 +9,7 @@ lambda 捕获的本地状态都会让计数溢出回绕，触发 VerifyError、�
 本脚本统计序言区的本地声明计数，任一高于基线即失败退出（净增 ≤ 0 规则）。
 新增状态请先把等量旧状态迁入 SettingsViewModel 或子 composable，再跑本脚本确认。
 
-基线 = 2026-12-11 实测（注释/字符串抹除后口径），与当前 SettingsScreen.kt 逐项相同。
+基线 = 2026-12-12 迁出20个瞬态状态后实测（原2026-12-11基线各-20）（注释/字符串抹除后口径），与当前 SettingsScreen.kt 逐项相同。
 
 计数口径必须覆盖所有会被内容 lambda 捕获的本地声明形态，否则 fail-open：
 捕获名额不只被状态声明占用，序言区顶层（4 空格缩进、即 SettingsScreen
@@ -30,11 +30,11 @@ import sys
 from pathlib import Path
 
 BASELINE = {
-    "remember/rememberSaveable": 288,
-    "by remember": 281,
-    "mutable*State*Of": 278,
+    "remember/rememberSaveable": 268,
+    "by remember": 261,
+    "mutable*State*Of": 258,
     "derivedStateOf": 4,
-    "var": 278,
+    "var": 258,
     "top-level val": 59,
     "top-level fun": 26,  # incl. suspend/inline local fun (missed before 2026-12-11)
     "rememberXxx": 14,

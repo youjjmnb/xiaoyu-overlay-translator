@@ -537,7 +537,6 @@ fun SettingsScreen(
     var anthropicModel by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var openAiRequestOptions by remember { mutableStateOf(OpenAiRequestOptions()) }
-    var promptAdvancedExpanded by remember { mutableStateOf(false) }
     var asrAdvancedExpanded by rememberSaveable { mutableStateOf(false) }
     var targetLang by remember { mutableStateOf("zh-CN") }
     var sourceLang by remember { mutableStateOf("auto") }
@@ -559,13 +558,11 @@ fun SettingsScreen(
     var deeplBearerAuth by remember { mutableStateOf(false) }
     var deeplCustomToken by remember { mutableStateOf("") }
     var deeplProtocol by remember { mutableStateOf(com.gameocr.app.data.DeeplProtocol.OFFICIAL) }
-    var deeplAdvancedExpanded by remember { mutableStateOf(false) }
     var niuTransMode by remember { mutableStateOf(com.gameocr.app.data.NiuTransMode.FLASH) }
     var niuTransApiKey by remember { mutableStateOf("") }
     var niuTransAppId by remember { mutableStateOf("") }
     var niuTransTermLibraryId by remember { mutableStateOf("") }
     var niuTransMemoryLibraryId by remember { mutableStateOf("") }
-    var niuTransAdvancedExpanded by remember { mutableStateOf(false) }
     // 有道智云一套 key（OCR + 图片翻译共用）
     var youdaoAppKey by remember { mutableStateOf("") }
     var youdaoAppSecret by remember { mutableStateOf("") }
@@ -584,8 +581,6 @@ fun SettingsScreen(
     var mlKitModelsReady by remember { mutableStateOf<Boolean?>(null) }
     var mlKitDownloadedLanguageModels by remember { mutableStateOf<Set<String>>(emptySet()) }
     var mlKitModelDeleteRunning by remember { mutableStateOf(false) }
-    var mlKitModelRefreshVersion by remember { mutableStateOf(0) }
-    var showMlKitMoreLanguages by remember { mutableStateOf(false) }
     var mlKitMissingModelsPrompt by remember { mutableStateOf<MlKitMissingModelsPrompt?>(null) }
     var mlKitModelPromptDismissedPair by remember {
         mutableStateOf<Pair<String, String>?>(null)
@@ -633,13 +628,9 @@ fun SettingsScreen(
     var ttsProvider by remember { mutableStateOf(TtsProvider.SYSTEM) }
     var ttsVoice by remember { mutableStateOf("") }
     var systemTtsVoices by remember { mutableStateOf<List<SystemTtsVoiceOption>>(emptyList()) }
-    var systemTtsVoicesLoading by remember { mutableStateOf(false) }
     var systemTtsVoicesError by remember { mutableStateOf<String?>(null) }
-    var systemTtsVoiceRefreshRequest by remember { mutableStateOf(0) }
     var ttsTestText by remember(defaultTtsTestText) { mutableStateOf(defaultTtsTestText) }
-    var ttsTestRunning by remember { mutableStateOf(false) }
     var ttsTestMessage by remember { mutableStateOf<String?>(null) }
-    var ttsTestSuccess by remember { mutableStateOf(false) }
     var ttsTestGeneration by remember { mutableStateOf(0L) }
     var ttsEmotion by remember { mutableStateOf("") }
     var ttsSpeed by remember { mutableStateOf(1.0f) }
@@ -673,11 +664,8 @@ fun SettingsScreen(
     var ttsMimoVoiceDesignPrompt by remember { mutableStateOf("") }
     var ttsMimoVoiceCloneInstruction by remember { mutableStateOf("") }
     var ttsMimoVoiceSampleUri by remember { mutableStateOf(MIMO_BUILTIN_VOICE_REFERENCE_1) }
-    var ttsMimoPresetStyleGenerating by remember { mutableStateOf(false) }
     var ttsMimoPresetStyleMessage by remember { mutableStateOf<String?>(null) }
-    var ttsMimoCloneStyleGenerating by remember { mutableStateOf(false) }
     var ttsMimoCloneStyleMessage by remember { mutableStateOf<String?>(null) }
-    var ttsMimoVoiceDesignGenerating by remember { mutableStateOf(false) }
     var ttsMimoVoiceDesignMessage by remember { mutableStateOf<String?>(null) }
     var renderMode by remember { mutableStateOf(RenderMode.BLOCKS) }
     var translationBlockInteractionMode by remember {
@@ -803,9 +791,8 @@ fun SettingsScreen(
     val mlKitOcrDownloadState by mlKitOcrDownload.state.collectAsState()
     val mlKitOcrDownloading = mlKitOcrDownloadState.phase == MlKitDownloadPhase.DOWNLOADING
     var availableOcrModules by remember { mutableStateOf<Set<OcrEngineKind>?>(null) }
-    var ocrModuleRefresh by remember { mutableStateOf(0) }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { ocrModuleRefresh++ }
-    LaunchedEffect(mlKitOcrDownloadState, ocrModuleRefresh) {
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { viewModel.ocrModuleRefreshState.value++ }
+    LaunchedEffect(mlKitOcrDownloadState, viewModel.ocrModuleRefreshState.value) {
         availableOcrModules = null
         availableOcrModules = viewModel.availableMlKitOcrModules()
     }
@@ -834,10 +821,6 @@ fun SettingsScreen(
     var paddleDetectionProfile by remember {
         mutableStateOf(com.gameocr.app.data.PaddleDetectionProfile.FAST)
     }
-    var dbnetAdvancedExpanded by remember { mutableStateOf(false) }
-    var preprocessExpanded by remember { mutableStateOf(false) }
-    var textOrientationExpanded by remember { mutableStateOf(false) }
-    var showDbnetResetConfirm by remember { mutableStateOf(false) }
     var manualTextOrient by remember { mutableStateOf<com.gameocr.app.ocr.TextOrientation?>(null) }
     var translationOutputFollowRecognition by remember { mutableStateOf(true) }
     var translationOutputLayout by remember {
@@ -907,9 +890,6 @@ fun SettingsScreen(
             }
         }
     }
-    var showUnsavedDialog by remember { mutableStateOf(false) }
-    var showSakuraFallbackDialog by remember { mutableStateOf(false) }
-    var showUnsupportedPresetDownloadDialog by remember { mutableStateOf(false) }
     var pendingLanguageSwapOrigin by remember {
         mutableStateOf<LanguageSwapRequestOrigin?>(null)
     }
@@ -994,7 +974,7 @@ fun SettingsScreen(
         translatorEngine = engine
         openAiProvider = OpenAiProvider.CUSTOM
         if (engine == TranslatorEngine.LOCAL_SAKURA && !supportsSakuraLanguagePair(sourceLang, targetLang)) {
-            showSakuraFallbackDialog = true
+            viewModel.showSakuraFallbackDialogState.value = true
         }
     }
 
@@ -1082,7 +1062,7 @@ fun SettingsScreen(
                 mlKitModelStatePair = null
                 mlKitModelsReady = null
                 mlKitModelDeleteRunning = false
-                mlKitModelRefreshVersion++
+                viewModel.mlKitModelRefreshVersionState.value++
             }
         }
     }
@@ -1948,7 +1928,7 @@ fun SettingsScreen(
                 },
                 onDownloadModels = { preset, issues ->
                     if (translationPresetDownloadRequiresAndroidUpgrade(issues)) {
-                        showUnsupportedPresetDownloadDialog = true
+                        viewModel.showUnsupportedPresetDownloadDialogState.value = true
                     } else if (modelDownloadBusy) {
                         presetMessage = context.getString(R.string.settings_translation_preset_other_download_busy)
                     } else {
@@ -2197,7 +2177,7 @@ fun SettingsScreen(
     }
 
     val tryBack: () -> Unit = {
-        if (dirty) showUnsavedDialog = true else onBack()
+        if (dirty) viewModel.showUnsavedDialogState.value = true else onBack()
     }
 
     val closeFloatingSettings: () -> Unit = {
@@ -2234,16 +2214,16 @@ fun SettingsScreen(
         }
     }
 
-    if (showUnsavedDialog) {
+    if (viewModel.showUnsavedDialogState.value) {
         CatalystAlertDialog(
-            onDismissRequest = { showUnsavedDialog = false },
+            onDismissRequest = { viewModel.showUnsavedDialogState.value = false },
             title = { Text(stringResource(R.string.settings_unsaved_title)) },
             text = { Text(stringResource(R.string.settings_unsaved_msg)) },
             confirmButton = {
                 TextButton(
                     enabled = cleartextHostsValidation.isValid,
                     onClick = {
-                        showUnsavedDialog = false
+                        viewModel.showUnsavedDialogState.value = false
                         launchSettingsWrite { doSave(); onBack() }
                     }
                 ) { Text(stringResource(R.string.settings_unsaved_save)) }
@@ -2251,10 +2231,10 @@ fun SettingsScreen(
             dismissButton = {
                 Row {
                     TextButton(onClick = {
-                        showUnsavedDialog = false
+                        viewModel.showUnsavedDialogState.value = false
                         onBack()
                     }) { Text(stringResource(R.string.settings_unsaved_discard)) }
-                    TextButton(onClick = { showUnsavedDialog = false }) {
+                    TextButton(onClick = { viewModel.showUnsavedDialogState.value = false }) {
                         Text(stringResource(R.string.settings_unsaved_keep_editing))
                     }
                 }
@@ -2262,9 +2242,9 @@ fun SettingsScreen(
         )
     }
 
-    if (showUnsupportedPresetDownloadDialog) {
+    if (viewModel.showUnsupportedPresetDownloadDialogState.value) {
         CatalystAlertDialog(
-            onDismissRequest = { showUnsupportedPresetDownloadDialog = false },
+            onDismissRequest = { viewModel.showUnsupportedPresetDownloadDialogState.value = false },
             title = {
                 Text(stringResource(R.string.settings_translation_preset_android_unsupported_title))
             },
@@ -2277,7 +2257,7 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showUnsupportedPresetDownloadDialog = false }) {
+                TextButton(onClick = { viewModel.showUnsupportedPresetDownloadDialogState.value = false }) {
                     Text(stringResource(R.string.settings_translation_preset_android_unsupported_confirm))
                 }
             },
@@ -2491,7 +2471,7 @@ fun SettingsScreen(
         )
     }
 
-    if (showSakuraFallbackDialog) {
+    if (viewModel.showSakuraFallbackDialogState.value) {
         val sourceName = com.gameocr.app.data.Languages.nameOf(context, sourceLang)
         val targetName = com.gameocr.app.data.Languages.nameOf(context, targetLang)
         val sakuraLanguageIssue = sakuraLanguageIssue(sourceLang, targetLang)
@@ -2534,7 +2514,7 @@ fun SettingsScreen(
         }
         CatalystAlertDialog(
             onDismissRequest = {
-                showSakuraFallbackDialog = false
+                viewModel.showSakuraFallbackDialogState.value = false
                 if (missingFallbackFields.isNotEmpty()) {
                     translatorEngine = TranslatorEngine.OPENAI
                 }
@@ -2555,7 +2535,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    showSakuraFallbackDialog = false
+                    viewModel.showSakuraFallbackDialogState.value = false
                     if (missingFallbackFields.isEmpty()) {
                         translatorEngine = TranslatorEngine.LOCAL_SAKURA
                     } else {
@@ -2575,7 +2555,7 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    showSakuraFallbackDialog = false
+                    viewModel.showSakuraFallbackDialogState.value = false
                     if (sakuraLanguageIssue.sourceUnsupported) {
                         sourceLang = "ja"
                     }
@@ -3099,7 +3079,7 @@ fun SettingsScreen(
 
     // paddleStatus 独立异步加载：file.exists() / file.length() 走 IO 线程，避免阻塞首帧。
     val settingsLoaded = initialSettings != null
-    LaunchedEffect(settingsLoaded, translatorEngine, sourceLang, targetLang, mlKitModelRefreshVersion, mlKitModelDeleteRunning) {
+    LaunchedEffect(settingsLoaded, translatorEngine, sourceLang, targetLang, viewModel.mlKitModelRefreshVersionState.value, mlKitModelDeleteRunning) {
         if (mlKitModelDeleteRunning) return@LaunchedEffect
         if (translatorEngine != TranslatorEngine.GOOGLE_ML_KIT ||
             mlKitModelDownloadState.pair?.let { it != (sourceLang to targetLang) } == true
@@ -3153,7 +3133,7 @@ fun SettingsScreen(
         ttsEnabled,
         ttsProvider,
         targetLang,
-        systemTtsVoiceRefreshRequest,
+        viewModel.systemTtsVoiceRefreshRequestState.value,
     ) {
         if (
             !settingsLoaded ||
@@ -3161,7 +3141,7 @@ fun SettingsScreen(
         ) {
             return@LaunchedEffect
         }
-        systemTtsVoicesLoading = true
+        viewModel.systemTtsVoicesLoadingState.value = true
         systemTtsVoicesError = null
         try {
             systemTtsVoices = viewModel.loadSystemTtsVoices(targetLang)
@@ -3170,7 +3150,7 @@ fun SettingsScreen(
         } catch (error: Throwable) {
             systemTtsVoicesError = error.message ?: error.javaClass.simpleName
         } finally {
-            systemTtsVoicesLoading = false
+            viewModel.systemTtsVoicesLoadingState.value = false
         }
     }
     val modelDownloadStateKey = modelDownloadWorkInfos.map { it.id to it.state }
@@ -4039,7 +4019,7 @@ fun SettingsScreen(
                     MoreOptionsChip(
                         label = stringResource(R.string.settings_on_device_more_languages),
                         onClick = {
-                            showMlKitMoreLanguages = true
+                            viewModel.showMlKitMoreLanguagesState.value = true
                             scope.launch {
                                 mlKitDownloadedLanguageModels = runCatching {
                                     viewModel.getDownloadedMlKitLanguageModels()
@@ -4107,7 +4087,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                if (showMlKitMoreLanguages) {
+                if (viewModel.showMlKitMoreLanguagesState.value) {
                     LanguagePickerSheet(
                         currentCode = sourceLang,
                         pinned = pinnedLanguages,
@@ -4121,14 +4101,14 @@ fun SettingsScreen(
                         disabledStatusLabel = stringResource(R.string.lang_picker_already_target),
                         onDisabledSelect = {
                             pendingLanguageSwapOrigin = LanguageSwapRequestOrigin.SOURCE_PICKER
-                            showMlKitMoreLanguages = false
+                            viewModel.showMlKitMoreLanguagesState.value = false
                         },
                         onSelect = { languageTag ->
                             selectMlKitSourceLanguage(languageTag)
-                            showMlKitMoreLanguages = false
+                            viewModel.showMlKitMoreLanguagesState.value = false
                         },
                         onTogglePin = null,
-                        onDismiss = { showMlKitMoreLanguages = false },
+                        onDismiss = { viewModel.showMlKitMoreLanguagesState.value = false },
                     )
                 }
                 Text(
@@ -4301,18 +4281,18 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { deeplAdvancedExpanded = !deeplAdvancedExpanded }
+                            .clickable { viewModel.deeplAdvancedExpandedState.value = !viewModel.deeplAdvancedExpandedState.value }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            (if (deeplAdvancedExpanded) "▼ " else "▶ ") +
+                            (if (viewModel.deeplAdvancedExpandedState.value) "▼ " else "▶ ") +
                                 stringResource(R.string.settings_deepl_advanced_header),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    if (deeplAdvancedExpanded) {
+                    if (viewModel.deeplAdvancedExpandedState.value) {
                         Text(
                             stringResource(R.string.settings_deepl_protocol_label),
                             style = MaterialTheme.typography.labelLarge
@@ -4427,18 +4407,18 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { niuTransAdvancedExpanded = !niuTransAdvancedExpanded }
+                                .clickable { viewModel.niuTransAdvancedExpandedState.value = !viewModel.niuTransAdvancedExpandedState.value }
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                (if (niuTransAdvancedExpanded) "▼ " else "▶ ") +
+                                (if (viewModel.niuTransAdvancedExpandedState.value) "▼ " else "▶ ") +
                                     stringResource(R.string.settings_niutrans_advanced),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
-                        if (niuTransAdvancedExpanded) {
+                        if (viewModel.niuTransAdvancedExpandedState.value) {
                             OutlinedTextField(
                                 value = niuTransTermLibraryId,
                                 onValueChange = { niuTransTermLibraryId = it },
@@ -4868,8 +4848,8 @@ fun SettingsScreen(
                             searchTargetRegistry = searchTargetRegistry,
                             prompt = prompt,
                             onPromptChange = { prompt = it },
-                            advancedExpanded = promptAdvancedExpanded,
-                            onAdvancedExpandedChange = { promptAdvancedExpanded = it },
+                            advancedExpanded = viewModel.promptAdvancedExpandedState.value,
+                            onAdvancedExpandedChange = { viewModel.promptAdvancedExpandedState.value = it },
                             requestOptions = openAiRequestOptions,
                             onRequestOptionsChange = { openAiRequestOptions = it },
                             sourceLang = sourceLang,
@@ -4985,37 +4965,37 @@ fun SettingsScreen(
                                     ttsTestGeneration++
                                     viewModel.stopTts()
                                     ttsProvider = nextProvider
-                                    ttsTestRunning = false
+                                    viewModel.ttsTestRunningState.value = false
                                     ttsTestMessage = null
-                                    ttsTestSuccess = false
+                                    viewModel.ttsTestSuccessState.value = false
                                 }
                             },
                             voice = ttsVoice,
                             onVoiceChange = { ttsVoice = it },
                             systemVoices = systemTtsVoices,
-                            systemVoicesLoading = systemTtsVoicesLoading,
+                            systemVoicesLoading = viewModel.systemTtsVoicesLoadingState.value,
                             systemVoicesError = systemTtsVoicesError,
-                            onRefreshSystemVoices = { systemTtsVoiceRefreshRequest++ },
+                            onRefreshSystemVoices = { viewModel.systemTtsVoiceRefreshRequestState.value++ },
                             testText = ttsTestText,
                             previewLanguageTag = targetLang,
                             onTestTextChange = {
                                 ttsTestText = it
                                 ttsTestMessage = null
                             },
-                            testRunning = ttsTestRunning,
+                            testRunning = viewModel.ttsTestRunningState.value,
                             testMessage = ttsTestMessage,
-                            testSuccess = ttsTestSuccess,
+                            testSuccess = viewModel.ttsTestSuccessState.value,
                             onTest = { text ->
                                 val draftSettings = buildSnapshot()
                                 val generation = ttsTestGeneration + 1
                                 ttsTestGeneration = generation
-                                ttsTestRunning = true
+                                viewModel.ttsTestRunningState.value = true
                                 ttsTestMessage = null
                                 scope.launch {
                                     try {
                                         viewModel.testTts(text, draftSettings)
                                         if (generation == ttsTestGeneration) {
-                                            ttsTestSuccess = true
+                                            viewModel.ttsTestSuccessState.value = true
                                             ttsTestMessage = context.getString(
                                                 R.string.settings_tts_test_success
                                             )
@@ -5024,12 +5004,12 @@ fun SettingsScreen(
                                         throw error
                                     } catch (error: Throwable) {
                                         if (generation == ttsTestGeneration) {
-                                            ttsTestSuccess = false
+                                            viewModel.ttsTestSuccessState.value = false
                                             ttsTestMessage = context.ttsFailureMessage(error)
                                         }
                                     } finally {
                                         if (generation == ttsTestGeneration) {
-                                            ttsTestRunning = false
+                                            viewModel.ttsTestRunningState.value = false
                                         }
                                     }
                                 }
@@ -5127,8 +5107,8 @@ fun SettingsScreen(
                                 ttsMimoCloneStyleMessage = null
                             },
                             mimoStyleGenerating = when (ttsMimoModel) {
-                                MimoTtsModel.PRESET -> ttsMimoPresetStyleGenerating
-                                MimoTtsModel.VOICE_CLONE -> ttsMimoCloneStyleGenerating
+                                MimoTtsModel.PRESET -> viewModel.ttsMimoPresetStyleGeneratingState.value
+                                MimoTtsModel.VOICE_CLONE -> viewModel.ttsMimoCloneStyleGeneratingState.value
                                 MimoTtsModel.VOICE_DESIGN -> false
                             },
                             mimoStyleMessage = when (ttsMimoModel) {
@@ -5153,11 +5133,11 @@ fun SettingsScreen(
                                             context.resources.configuration.locales[0].toLanguageTag()
                                         when (model) {
                                             MimoTtsModel.PRESET -> {
-                                                ttsMimoPresetStyleGenerating = true
+                                                viewModel.ttsMimoPresetStyleGeneratingState.value = true
                                                 ttsMimoPresetStyleMessage = null
                                             }
                                             MimoTtsModel.VOICE_CLONE -> {
-                                                ttsMimoCloneStyleGenerating = true
+                                                viewModel.ttsMimoCloneStyleGeneratingState.value = true
                                                 ttsMimoCloneStyleMessage = null
                                             }
                                             MimoTtsModel.VOICE_DESIGN -> Unit
@@ -5195,10 +5175,10 @@ fun SettingsScreen(
                                             } finally {
                                                 when (model) {
                                                     MimoTtsModel.PRESET -> {
-                                                        ttsMimoPresetStyleGenerating = false
+                                                        viewModel.ttsMimoPresetStyleGeneratingState.value = false
                                                     }
                                                     MimoTtsModel.VOICE_CLONE -> {
-                                                        ttsMimoCloneStyleGenerating = false
+                                                        viewModel.ttsMimoCloneStyleGeneratingState.value = false
                                                     }
                                                     MimoTtsModel.VOICE_DESIGN -> Unit
                                                 }
@@ -5207,7 +5187,7 @@ fun SettingsScreen(
                                     }
                                 }
                             },
-                            mimoVoiceDesignGenerating = ttsMimoVoiceDesignGenerating,
+                            mimoVoiceDesignGenerating = viewModel.ttsMimoVoiceDesignGeneratingState.value,
                             mimoVoiceDesignMessage = ttsMimoVoiceDesignMessage,
                             onGenerateMimoVoiceDesign = { draft ->
                                 if (draft.isBlank()) {
@@ -5219,7 +5199,7 @@ fun SettingsScreen(
                                 val draftSettings = buildSnapshot()
                                 val outputLanguageTag = context.resources.configuration.locales[0]
                                     .toLanguageTag()
-                                ttsMimoVoiceDesignGenerating = true
+                                viewModel.ttsMimoVoiceDesignGeneratingState.value = true
                                 ttsMimoVoiceDesignMessage = null
                                 scope.launch {
                                     try {
@@ -5236,7 +5216,7 @@ fun SettingsScreen(
                                             error.message ?: error.javaClass.simpleName,
                                         )
                                     } finally {
-                                        ttsMimoVoiceDesignGenerating = false
+                                        viewModel.ttsMimoVoiceDesignGeneratingState.value = false
                                     }
                                 }
                             },
@@ -5711,18 +5691,18 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { dbnetAdvancedExpanded = !dbnetAdvancedExpanded }
+                            .clickable { viewModel.dbnetAdvancedExpandedState.value = !viewModel.dbnetAdvancedExpandedState.value }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            (if (dbnetAdvancedExpanded) "▼ " else "▶ ") +
+                            (if (viewModel.dbnetAdvancedExpandedState.value) "▼ " else "▶ ") +
                                 stringResource(R.string.settings_dbnet_advanced_header),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    if (dbnetAdvancedExpanded) {
+                    if (viewModel.dbnetAdvancedExpandedState.value) {
                         Text(
                             stringResource(R.string.settings_dbnet_section_hint),
                             style = MaterialTheme.typography.bodySmall,
@@ -5732,7 +5712,7 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            OutlinedButton(onClick = { showDbnetResetConfirm = true }) {
+                            OutlinedButton(onClick = { viewModel.showDbnetResetConfirmState.value = true }) {
                                 Text(stringResource(R.string.settings_dbnet_restore_defaults))
                             }
                         }
@@ -5770,9 +5750,9 @@ fun SettingsScreen(
                             steps = 25
                         )
                     }
-                    if (showDbnetResetConfirm) {
+                    if (viewModel.showDbnetResetConfirmState.value) {
                         CatalystAlertDialog(
-                            onDismissRequest = { showDbnetResetConfirm = false },
+                            onDismissRequest = { viewModel.showDbnetResetConfirmState.value = false },
                             title = {
                                 Text(stringResource(R.string.settings_dbnet_restore_defaults_confirm_title))
                             },
@@ -5782,7 +5762,7 @@ fun SettingsScreen(
                             confirmButton = {
                                 TextButton(
                                     onClick = {
-                                        showDbnetResetConfirm = false
+                                        viewModel.showDbnetResetConfirmState.value = false
                                         resetDbnetDefaults()
                                     }
                                 ) {
@@ -5790,7 +5770,7 @@ fun SettingsScreen(
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showDbnetResetConfirm = false }) {
+                                TextButton(onClick = { viewModel.showDbnetResetConfirmState.value = false }) {
                                     Text(stringResource(R.string.settings_model_delete_confirm_no))
                                 }
                             }
@@ -5802,18 +5782,18 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { preprocessExpanded = !preprocessExpanded }
+                        .clickable { viewModel.preprocessExpandedState.value = !viewModel.preprocessExpandedState.value }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        (if (preprocessExpanded) "▼ " else "▶ ") +
+                        (if (viewModel.preprocessExpandedState.value) "▼ " else "▶ ") +
                             stringResource(R.string.settings_section_preprocess),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                if (preprocessExpanded) {
+                if (viewModel.preprocessExpandedState.value) {
                     SwitchRow(
                         stringResource(R.string.settings_preprocess_upscale),
                         preUpscale,
@@ -5841,18 +5821,18 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { textOrientationExpanded = !textOrientationExpanded }
+                        .clickable { viewModel.textOrientationExpandedState.value = !viewModel.textOrientationExpandedState.value }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        (if (textOrientationExpanded) "▼ " else "▶ ") +
+                        (if (viewModel.textOrientationExpandedState.value) "▼ " else "▶ ") +
                             stringResource(R.string.settings_text_orientation_section_title),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                if (textOrientationExpanded) {
+                if (viewModel.textOrientationExpandedState.value) {
                     textOrientationContent()
                 }
             }
@@ -7061,14 +7041,14 @@ fun SettingsScreen(
                                     ),
                                     modifier = Modifier.clickable {
                                         if (entry.targetId == R.string.settings_openai_request_options_title) {
-                                            promptAdvancedExpanded = true
+                                            viewModel.promptAdvancedExpandedState.value = true
                                         }
                                         if (entry.targetId in ASR_ADVANCED_SEARCH_TARGETS) asrAdvancedExpanded = true
                                         if (entry.targetId in CAPTURE_REGION_STYLE_SEARCH_TARGET_RES_IDS) {
                                             captureRegionStyleExpanded = true
                                         }
                                         if (entry.targetId in ORIENTATION_SEARCH_TARGET_RES_IDS) {
-                                            textOrientationExpanded = true
+                                            viewModel.textOrientationExpandedState.value = true
                                         }
                                         closeSearch()
                                         if (entry.targetId in OVERLAY_RENDERING_SEARCH_TARGET_RES_IDS) {

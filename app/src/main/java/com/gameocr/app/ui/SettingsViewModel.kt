@@ -124,6 +124,29 @@ class SettingsViewModel @Inject constructor(
     val xiaoyuExpandedSectionsState =
         androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
 
+    // 2026-12-12 0.5.0 设置页闪退修复：巨型 lambda 捕获已达 DEX 255 上限，
+    // 以下瞬态 UI 状态迁入 ViewModel 腾余量，SettingsScreen 直读 .value。
+    val promptAdvancedExpandedState = androidx.compose.runtime.mutableStateOf(false)
+    val deeplAdvancedExpandedState = androidx.compose.runtime.mutableStateOf(false)
+    val niuTransAdvancedExpandedState = androidx.compose.runtime.mutableStateOf(false)
+    val dbnetAdvancedExpandedState = androidx.compose.runtime.mutableStateOf(false)
+    val preprocessExpandedState = androidx.compose.runtime.mutableStateOf(false)
+    val textOrientationExpandedState = androidx.compose.runtime.mutableStateOf(false)
+    val showDbnetResetConfirmState = androidx.compose.runtime.mutableStateOf(false)
+    val showUnsavedDialogState = androidx.compose.runtime.mutableStateOf(false)
+    val showSakuraFallbackDialogState = androidx.compose.runtime.mutableStateOf(false)
+    val showUnsupportedPresetDownloadDialogState = androidx.compose.runtime.mutableStateOf(false)
+    val showMlKitMoreLanguagesState = androidx.compose.runtime.mutableStateOf(false)
+    val systemTtsVoicesLoadingState = androidx.compose.runtime.mutableStateOf(false)
+    val ttsTestRunningState = androidx.compose.runtime.mutableStateOf(false)
+    val ttsTestSuccessState = androidx.compose.runtime.mutableStateOf(false)
+    val ttsMimoPresetStyleGeneratingState = androidx.compose.runtime.mutableStateOf(false)
+    val ttsMimoCloneStyleGeneratingState = androidx.compose.runtime.mutableStateOf(false)
+    val ttsMimoVoiceDesignGeneratingState = androidx.compose.runtime.mutableStateOf(false)
+    val mlKitModelRefreshVersionState = androidx.compose.runtime.mutableStateOf(0)
+    val ocrModuleRefreshState = androidx.compose.runtime.mutableStateOf(0)
+    val systemTtsVoiceRefreshRequestState = androidx.compose.runtime.mutableStateOf(0)
+
     val modelDownloadWorkInfos: Flow<List<WorkInfo>> = modelDownloadManager.workInfos
 
     suspend fun load(): Settings = repo.get()
